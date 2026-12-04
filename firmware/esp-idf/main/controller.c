@@ -18,6 +18,9 @@ bool discardPendingRx = false;
 static uint32_t owner, currentSource, currentSequence, lastSequence, stopCount;
 static bool commandAccepted;
 static int steerTarget = 90, gasTarget, escTarget;
+// Pulse widths in microseconds: applied (on the pin) vs goal (last command).
+static int steerUs, gasUs, escUs, steerGoalUs, gasGoalUs, escGoalUs;
+static uint32_t lastSlewMs;
 static char lastReply[128];
 
 // Never wait for TX space: a flooded monitor must not block failsafe.
@@ -59,13 +62,36 @@ void updateLeds(void) {
   board_gpio_write(LED_FAILSAFE, state == STOPPED ? HIGH : LOW);
 }
 
+// Safe outputs are applied immediately: slew limiting never delays a STOP.
 void safeOutputs(void) {
   steerTarget = 90; gasTarget = escTarget = 0;
-  board_angle(PIN_GAS, GAS_CLOSED_DEG);
-  board_pulse(PIN_ESC, ESC_STOP_US);
+  gasGoalUs = gasUs = (int)vehicle_angle_us(GAS_CLOSED_DEG);
+  escGoalUs = escUs = ESC_STOP_US;
+  steerGoalUs = steerUs = (int)vehicle_angle_us(STEER_CENTER_DEG);
+  board_pulse(PIN_GAS, (unsigned)gasUs);
+  board_pulse(PIN_ESC, (unsigned)escUs);
   board_pulse(PIN_RCEXL_TEST, RCEXL_STOP_TEST_US);
-  board_angle(PIN_STEER, STEER_CENTER_DEG);
+  board_pulse(PIN_STEER, (unsigned)steerUs);
   updateLeds();
+}
+
+// Walks each applied pulse toward its goal; called once per control loop.
+void slewTick(void) {
+  const uint32_t now = board_millis();
+  uint32_t dt = (uint32_t)(now - lastSlewMs);
+  if (dt == 0) return;
+  lastSlewMs = now;
+  if (state != RUNNING) return;
+  if (dt > SLEW_MAX_DT_MS) dt = SLEW_MAX_DT_MS;
+  const int steerStep = (int)(STEER_SLEW_US_PER_MS * dt);
+  const int gasStep = (int)(GAS_SLEW_US_PER_MS * dt);
+  const int escUpStep = (int)(ESC_SLEW_UP_US_PER_MS * dt);
+  int next = vehicle_slew_step(steerUs, steerGoalUs, steerStep, steerStep);
+  if (next != steerUs) { steerUs = next; board_pulse(PIN_STEER, (unsigned)next); }
+  next = vehicle_slew_step(gasUs, gasGoalUs, gasStep, gasStep);
+  if (next != gasUs) { gasUs = next; board_pulse(PIN_GAS, (unsigned)next); }
+  next = vehicle_slew_step(escUs, escGoalUs, escUpStep, ESC_MAX_TEST_US);
+  if (next != escUs) { escUs = next; board_pulse(PIN_ESC, (unsigned)next); }
 }
 
 void forceStop(const char* reason) {
@@ -215,9 +241,10 @@ void processCommand(char* line) {
       reply("REJECT: controls require ARM then RUN\n");
       return;
     }
-    if (steer) { steerTarget = value; board_angle(PIN_STEER, value); }
-    if (gas) { gasTarget = value; board_angle(PIN_GAS, value * GAS_MAX_TEST_DEG / 100); }
-    if (esc) { escTarget = value; board_pulse(PIN_ESC, ESC_STOP_US + value * (ESC_MAX_TEST_US - ESC_STOP_US) / 100); }
+    // Commands set goals; slewTick() moves the pins at the configured rate.
+    if (steer) { steerTarget = value; steerGoalUs = (int)vehicle_angle_us((unsigned)value); }
+    if (gas) { gasTarget = value; gasGoalUs = (int)vehicle_angle_us((unsigned)(value * GAS_MAX_TEST_DEG / 100)); }
+    if (esc) { escTarget = value; escGoalUs = ESC_STOP_US + value * (ESC_MAX_TEST_US - ESC_STOP_US) / 100; }
     acceptedCommand();
     reply("OK %s %d\n", line, value);
     return;
@@ -270,6 +297,7 @@ void vehicle_init(void) {
   commandAccepted = false;
   outputsReady = board_is_ready();
   adcOk = false;
+  lastSlewMs = board_millis();
   safeOutputs();
   sampleBattery(true);
   reply("READY: ESP-IDF C | STOPPED | BAT + RCEXL PWM TEST ONLY\n");
@@ -280,6 +308,7 @@ void vehicle_poll(void) {
   enforceSafety();
   serviceSerial();
   enforceSafety();
+  slewTick();
 }
 
 bool vehicle_execute(const char* line, uint32_t source, uint32_t sequence) {

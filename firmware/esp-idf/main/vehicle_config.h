@@ -47,9 +47,22 @@ _Static_assert(PIN_BATTERY == 34, "board.c reads ADC1 channel 6, which is GPIO34
 #define PWM_PERIOD_US 20000U
 #define PWM_FREQUENCY_HZ 50U
 #define PWM_RESOLUTION_BITS 16U
+// Slew-rate limits (microseconds of pulse width per millisecond). A command only
+// moves the goal; vehicle_poll() walks the output toward it. STOP and every
+// fault jump straight to the safe pulse, and ESC deceleration is not limited.
+#define STEER_SLEW_US_PER_MS 4U   // 1000 us end to end in 250 ms
+#define GAS_SLEW_US_PER_MS 4U
+#define ESC_SLEW_UP_US_PER_MS 3U  // 1000 -> 1600 us in 200 ms
+#define SLEW_MAX_DT_MS 50U        // Cap one step after a stalled loop.
 
 static inline uint32_t vehicle_pulse_duty(unsigned pulse_us) {
     return (pulse_us * (1U << PWM_RESOLUTION_BITS) + PWM_PERIOD_US / 2U) / PWM_PERIOD_US;
+}
+// Moves cur toward goal by at most max_up (rising) or max_down (falling).
+static inline int vehicle_slew_step(int cur, int goal, int max_up, int max_down) {
+    if (goal > cur) return goal - cur > max_up ? cur + max_up : goal;
+    if (goal < cur) return cur - goal > max_down ? cur - max_down : goal;
+    return cur;
 }
 static inline unsigned vehicle_angle_us(unsigned degrees) {
     return 500U + degrees * 2000U / 180U;
