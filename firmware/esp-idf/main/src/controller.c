@@ -4,17 +4,22 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
-VehicleState state = STOPPED;
-const char* stopReason = "BOOT";
-uint32_t lastValidCommandMs = 0;
-uint32_t lastBatterySampleMs = 0;
-uint32_t batteryMv = 0;   // Moving average of periodic samples.
-bool outputsReady = false;
-bool adcOk = false;
-char serialLine[SERIAL_LINE_SIZE];
-size_t serialLength = 0;
-bool discardLine = false;
-bool discardPendingRx = false;
+static VehicleState state = STOPPED;
+static const char* stopReason = "BOOT";
+static uint32_t lastValidCommandMs = 0;
+static uint32_t lastBatterySampleMs = 0;
+static uint32_t batteryMv = 0;   // Moving average of periodic samples.
+static bool outputsReady = false;
+static bool adcOk = false;
+static char serialLine[SERIAL_LINE_SIZE];
+// Diagnostics for REJECTed serial lines: why, and the first bytes seen (hex).
+static const char* rejectWhy = "unknown";
+static uint8_t seenBytes[8];
+static uint8_t seenCount;
+static uint16_t seenTotal;
+static size_t serialLength = 0;
+static bool discardLine = false;
+static bool discardPendingRx = false;
 static uint32_t owner, currentSource, currentSequence, lastSequence, stopCount;
 static bool commandAccepted;
 static int steerTarget = 90, gasTarget, escTarget;
@@ -29,7 +34,7 @@ static char lastReply[128];
 
 // Never wait for TX space: a flooded monitor must not block failsafe.
 // Diagnostic replies may be dropped under load; control state remains valid.
-void reply(const char* format, ...) {
+static void reply(const char* format, ...) {
   char message[128];
   va_list args;
   va_start(args, format);
@@ -41,7 +46,7 @@ void reply(const char* format, ...) {
   }
 }
 
-const char* stateName(void) {
+static const char* stateName(void) {
   if (state == ARMED) return "ARMED";
   if (state == RUNNING) return "RUNNING";
   return "STOPPED";
@@ -53,8 +58,8 @@ static void resetBatteryFilter(void) {
   lowTiming = lowRunTripped = false;
 }
 
-// Reads the pack voltage once. False means the ADC reading is unusable.
-static bool readBatteryInstant(uint32_t* mv) {
+// One raw reading of the pack voltage. False means that reading is unusable.
+static bool readBatteryOnce(uint32_t* mv) {
 #if BATTERY_SENSE_DIVIDER
   const int pinMv = board_adc_mv();  // Calibrated millivolts on the divider tap.
   if (pinMv < 0 || (uint32_t)pinMv > BATTERY_PIN_MAX_MV) return false;
@@ -69,9 +74,26 @@ static bool readBatteryInstant(uint32_t* mv) {
   return true;
 }
 
+// Three back-to-back readings, median taken: one glitch (EMI burst shorter than
+// about three ADC conversions) is rejected. All three valid -> median; exactly two
+// valid -> the lower (conservative); fewer -> the ADC is treated as failed. A burst
+// that corrupts all three reads is NOT filtered here; the moving average and the
+// RUN debounce limit its effect.
+static bool readBatteryInstant(uint32_t* mv) {
+  uint32_t v[3];
+  unsigned valid = 0;
+  for (unsigned i = 0; i < 3; ++i) {
+    uint32_t sample = 0;
+    if (readBatteryOnce(&sample)) v[valid++] = sample;
+  }
+  if (valid == 3) { *mv = vehicle_median3(v[0], v[1], v[2]); return true; }
+  if (valid == 2) { *mv = v[0] < v[1] ? v[0] : v[1]; return true; }
+  return false;
+}
+
 // Periodic samples (>= BATTERY_SAMPLE_MS apart) feed the moving average. A forced
 // read only refreshes the instantaneous value, so command floods cannot dominate it.
-void sampleBattery(bool force) {
+static void sampleBattery(bool force) {
   const uint32_t now = board_millis();
   const bool periodic = batteryCount == 0 ||
       (uint32_t)(now - lastBatterySampleMs) >= BATTERY_SAMPLE_MS;
@@ -97,14 +119,14 @@ void sampleBattery(bool force) {
   }
 }
 
-void updateLeds(void) {
+static void updateLeds(void) {
   board_gpio_write(LED_ARMED, state == ARMED ? HIGH : LOW);
   board_gpio_write(LED_RUNNING, state == RUNNING ? HIGH : LOW);
   board_gpio_write(LED_FAILSAFE, state == STOPPED ? HIGH : LOW);
 }
 
 // Safe outputs are applied immediately: slew limiting never delays a STOP.
-void safeOutputs(void) {
+static void safeOutputs(void) {
   board_kill_relay(false);              // Cut the independent kill path before anything else.
   steerTarget = 90; gasTarget = escTarget = 0;
   gasGoalUs = gasUs = (int)vehicle_angle_us(GAS_CLOSED_DEG);
@@ -118,7 +140,7 @@ void safeOutputs(void) {
 }
 
 // Walks each applied pulse toward its goal; called once per control loop.
-void slewTick(void) {
+static void slewTick(void) {
   const uint32_t now = board_millis();
   uint32_t dt = (uint32_t)(now - lastSlewMs);
   if (dt == 0) return;
@@ -136,12 +158,13 @@ void slewTick(void) {
   if (next != escUs) { escUs = next; board_pulse(PIN_ESC, (unsigned)next); }
 }
 
-void forceStop(const char* reason) {
+static void forceStop(const char* reason) {
   ++stopCount;
   owner = lastSequence = 0;
   state = STOPPED;
   stopReason = reason;
   safeOutputs();                        // Apply outputs before diagnostics.
+  if (!discardLine && serialLength != 0) rejectWhy = "interlock_mid_line";
   discardLine = discardLine || serialLength != 0;
   serialLength = 0;
   discardPendingRx = board_rx_available() > 0; // Drop commands queued before stop.
@@ -149,7 +172,7 @@ void forceStop(const char* reason) {
 }
 
 // Level-sensitive: holding E-Stop prevents both ARM and RUN.
-const char* activeInterlock(void) {
+static const char* activeInterlock(void) {
   if (board_estop_pressed()) return "E_STOP";
   if (!outputsReady) return "HARDWARE_FAULT";
   if (!adcOk) return "ADC_READ_FAILED";
@@ -161,7 +184,7 @@ const char* activeInterlock(void) {
   return NULL;
 }
 
-const char* enforceSafety(void) {
+static const char* enforceSafety(void) {
   outputsReady = board_is_ready();
   sampleBattery(false);
   const char* fault = activeInterlock();
@@ -178,13 +201,13 @@ const char* enforceSafety(void) {
   return NULL;
 }
 
-void acceptedCommand(void) {
+static void acceptedCommand(void) {
   commandAccepted = true;
   if (currentSource && owner == currentSource) lastSequence = currentSequence;
   if (state == RUNNING) lastValidCommandMs = board_millis();
 }
 
-bool parseNumber(const char* text, int minimum, int maximum, int* value) {
+static bool parseNumber(const char* text, int minimum, int maximum, int* value) {
   if (text == NULL || *text == '\0') return false;
   int result = 0;
   unsigned digits = 0;
@@ -198,7 +221,7 @@ bool parseNumber(const char* text, int minimum, int maximum, int* value) {
   return true;
 }
 
-void processCommand(char* line) {
+static void processCommand(char* line) {
   commandAccepted = false;
   while (*line == ' ' || *line == '\t') ++line;
   size_t length = strlen(line);
@@ -300,12 +323,17 @@ void processCommand(char* line) {
   reply("REJECT: invalid command or extra argument\n");
 }
 
-void serviceSerial(void) {
+static void serviceSerial(void) {
   for (uint8_t count = 0; count < SERIAL_BYTES_PER_LOOP && board_rx_available(); ++count) {
     enforceSafety();
     const char c = (char)board_rx_read();
     const bool endOfLine = c == '\r' || c == '\n';
+    if (!endOfLine) {
+      if (seenCount < sizeof(seenBytes)) seenBytes[seenCount++] = (uint8_t)c;
+      if (seenTotal < 0xFFFF) ++seenTotal;
+    }
     if (discardPendingRx) {
+      if (!endOfLine) rejectWhy = "dropped_after_stop";
       discardLine = !endOfLine;
       if (!board_rx_available()) discardPendingRx = false;
       continue;
@@ -314,8 +342,14 @@ void serviceSerial(void) {
       if (discardLine) {
         discardLine = false;
         serialLength = 0;
-        reply("REJECT: discarded incomplete, oversized or invalid line\n");
+        char hex[2 * sizeof(seenBytes) + 1];
+        for (uint8_t i = 0; i < seenCount; ++i) snprintf(hex + 2 * i, 3, "%02X", (unsigned)seenBytes[i]);
+        hex[2 * seenCount] = '\0';
+        reply("REJECT: bad line why=%s len=%u hex=%s\n",
+              rejectWhy, (unsigned)seenTotal, hex);
+        seenCount = 0; seenTotal = 0; rejectWhy = "unknown";
       } else if (serialLength) {
+        seenCount = 0; seenTotal = 0; rejectWhy = "unknown";
         serialLine[serialLength] = '\0';
         serialLength = 0;
         currentSource = currentSequence = 0;
@@ -326,6 +360,7 @@ void serviceSerial(void) {
     if (discardLine) continue;
     if (((uint8_t)c < 32 && c != '\t') || (uint8_t)c > 126 ||
         serialLength >= sizeof(serialLine) - 1) {
+      rejectWhy = serialLength >= sizeof(serialLine) - 1 ? "oversized" : "invalid_byte";
       discardLine = true;               // Never execute a valid-looking suffix.
       serialLength = 0;
       continue;

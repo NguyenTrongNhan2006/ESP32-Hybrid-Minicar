@@ -4,7 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "../firmware/esp-idf/main/controller.c"
+#include "../firmware/esp-idf/main/src/controller.c"
 
 #if !BATTERY_SENSE_DIVIDER
 #error "compile with -DBATTERY_SENSE_DIVIDER=1"
@@ -18,7 +18,11 @@ bool board_is_ready(void) { return true; }
 uint32_t board_millis(void) { return now_ms; }
 bool board_estop_pressed(void) { return false; }
 int board_adc_raw(void) { CHECK(0 && "divider mode must read calibrated mV"); return 0; }
-int board_adc_mv(void) { return pin_mv; }
+static unsigned adc_calls, spike_period; static int spike_mv;
+int board_adc_mv(void) {
+    if (spike_period && ++adc_calls % spike_period == 0) return spike_mv;
+    return pin_mv;
+}
 void board_gpio_write(unsigned pin, int value) { (void)pin; (void)value; }
 void board_kill_relay(bool run) { (void)run; }
 void board_angle(unsigned pin, unsigned value) { (void)pin; (void)value; }
@@ -50,6 +54,13 @@ int main(void) {
     pin_mv = (int)BATTERY_PIN_MAX_MV + 1; run(40); CHECK(strcmp(stopReason, "ADC_READ_FAILED") == 0 && batteryMv == 0);
     pin_mv = -1; run(40); CHECK(!adcOk && batteryMv == 0);
     pin_mv = 2272; run(400); CHECK(adcOk && batteryMv == 12599);
+    // One glitched read in three (ESD-like spike above the ADC range) is rejected; the pack reads true.
+    now_ms = 0; spike_period = 3; spike_mv = 3300; pin_mv = 2272; vehicle_init(); run(60);
+    CHECK(adcOk && batteryMv == 12599 && state == STOPPED && strcmp(stopReason, "BOOT") == 0);
+    CHECK(vehicle_execute("ARM",0,0) && state == ARMED);
+    // A low glitch alone must not block ARM at rest either (median, not minimum).
+    spike_mv = 100; run(60); CHECK(adcOk && batteryMv == 12599 && batteryInstMv == 12599);
+    spike_period = 0;
     printf("PASS C real-pack divider mode: scaling, sag tolerance, debounce, invalid ADC (%u checks)\n", checks);
     return 0;
 }

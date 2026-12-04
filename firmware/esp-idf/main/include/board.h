@@ -1,5 +1,6 @@
 #pragma once
 #include "vehicle_config.h"
+#include "vehicle_math.h"
 bool board_init(void);
 bool board_is_ready(void);
 uint32_t board_millis(void);

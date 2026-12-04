@@ -1,5 +1,6 @@
 #pragma once
 #include "vehicle_config.h"
+#include "vehicle_math.h"
 typedef enum { STOPPED, ARMED, RUNNING } VehicleState;
 void vehicle_init(void);
 void vehicle_poll(void);

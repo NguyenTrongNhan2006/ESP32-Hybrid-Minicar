@@ -1,0 +1,37 @@
+# Sơ đồ hệ thống, FSM và flowchart
+
+Bản SVG mở trực tiếp trên GitHub/trình duyệt, không cần Mermaid hay dịch vụ dựng hình. Sơ đồ được tạo từ firmware hiện tại; phần nguồn/ignition thiếu model được đánh dấu. [Bảng pinout và dây servo](../docs/PINOUT.md) là tài liệu đấu tín hiệu kèm theo.
+
+## Sơ đồ nối dây (PDF)
+
+Xuất từ artifact tương tác, đã chỉnh cho khớp firmware hiện tại (relay kill ở GPIO21, GPIO26 chỉ là PWM test cho logic analyzer).
+
+| File | Nội dung |
+|---|---|
+| [wiring/wiring_esp32_pins.pdf](wiring/wiring_esp32_pins.pdf) | Nối dây từng chân ESP32 → module, kèm bảng chân và dòng code tham chiếu |
+| [wiring/wiring_3S_power.pdf](wiring/wiring_3S_power.pdf) | Nguồn một pin 3S: ba rail (ESC, servo, logic), STAR GND, vùng cách ly kill |
+| [wiring/placement_topdown.pdf](wiring/placement_topdown.pdf) | Bố trí đề xuất trên khung, nhìn từ trên xuống |
+
+Các sơ đồ này là bản thiết kế, chưa kiểm chứng trên phần cứng. Giá trị có nhãn "giả định" là ước lượng, không phải số đo.
+
+## FSM
+
+![FSM STOPPED ARMED RUNNING](fsm.svg)
+
+## Flowchart
+
+![Luồng điều khiển một task](flowchart.svg)
+
+## Các luồng và quyền cập nhật
+
+![Task SDK, queue, ISR và main task](tasks.svg)
+
+Tick 1 ms không bảo đảm mỗi vòng hoàn tất trong 1 ms. Timeout logic 500 ms còn cộng trễ lập lịch/PWM/cơ khí. TWDT 1000 ms không thay kill độc lập.
+
+## Toàn hệ thống
+
+![Nguồn và dây tín hiệu](system.svg)
+
+GND ESP32/servo/ESC/analyzer cần tham chiếu đúng; dòng servo/motor đi riêng về phân phối. Không nối đầu ra buck/BEC song song. Không nối GPIO26 vào ignition chỉ vì thấy xung analyzer. Relay kill độc lập là GPIO21 (xem PINOUT.md), GPIO34 đo pin thật chỉ khi bật `BATTERY_SENSE_DIVIDER=1`; nguồn/cách ly ignition theo manual đúng model.
+
+SVG được tạo bằng `node scripts/render-schematics.mjs`, không cần cài package. Nguồn vẽ là mã JS trong repo; mở từng SVG để phóng to hoặc in.

@@ -1,6 +1,6 @@
 # VS Code + Espressif IDF + C
 
-Project chính ở `firmware/esp-idf/`; điểm vào là `main/main.c:app_main`. Dùng **ESP-IDF 6.0.2**, target **esp32**, flash 4 MB theo cấu hình DevKit dùng trong project. Kiểm tra dung lượng flash/model thật trước khi nạp. Không chọn S3/C3 cho ESP32-WROOM cổ điển.
+Project chính ở `firmware/esp-idf/`; điểm vào là `main/src/main.c:app_main`. Dùng **ESP-IDF 6.0.2**, target **esp32**, flash 4 MB theo cấu hình DevKit dùng trong project. Kiểm tra dung lượng flash/model thật trước khi nạp. Không chọn S3/C3 cho ESP32-WROOM cổ điển.
 
 ## Mở và build
 
@@ -29,16 +29,21 @@ COMx là placeholder, phải thay bằng cổng thật. Terminal PowerShell chư
 - Đo xung từ lúc boot/reset; trạng thái chân trước board_init và hành vi ESC khi mất PWM chưa được app bảo đảm.
 - Chỉ ghép servo sau khi đo nguồn ngoài, kiểm tra connector, tháo linkage để hiệu chuẩn ga đóng.
 
+Cấu trúc `firmware/esp-idf/main/`: `src/` chứa `.c`, `include/` chứa `.h`, `web/` chứa trang điện thoại.
+
 | File | Trách nhiệm |
 |---|---|
-| `main.c` | Một vòng điều khiển, watchdog 2 s, yield 1 tick |
-| `controller.c` | FSM, parser, owner, timeout 500 ms, interlock |
-| `board.c` | ADC1, GPIO, LEDC, UART không chờ TX, chốt cạnh E-Stop |
-| `phone.c` | SoftAP/HTTP, queue 8 lệnh, bit STOP, snapshot trạng thái |
-| `web.html` | ARM, giữ RUN, nhả/ẩn trang thì STOP |
-| `vehicle_config.h` | GPIO, thời gian, dải xung thử |
+| `src/main.c` | `app_main`: khởi tạo, tạo `control_task` ghim Core 1, TWDT 1000 ms, log reset |
+| `src/controller.c` | FSM, parser, owner, timeout 500 ms, interlock, slew, lọc pin |
+| `src/board.c` | ADC1 + hiệu chuẩn, GPIO, LEDC, relay kill, UART không chờ TX, chốt cạnh E-Stop |
+| `src/phone.c` | SoftAP/HTTP, queue 8 lệnh, bit STOP, snapshot trạng thái |
+| `src/diag.c` | Bộ đếm reset bất thường (brownout, watchdog, panic) lưu RTC no-init |
+| `web/web.html` | ARM, giữ RUN, nhả/ẩn trang thì STOP |
+| `include/vehicle_config.h` | Chỉ hằng số: GPIO, ngưỡng, thời gian, dải xung thử |
+| `include/vehicle_math.h` | Hàm thuần tính toán (duty, góc → µs, slew, chia áp, median) |
+| `include/board.h`, `controller.h`, `phone.h`, `diag.h` | Giao diện công khai của từng module |
 
-LEDC phát xung bằng phần cứng ở 50 Hz; chỉ main task cập nhật đích. Không tạo một task riêng cho mỗi servo/ESC. Tick 1 ms không bảo đảm mỗi vòng luôn hoàn tất trong 1 ms.
+LEDC phát xung bằng phần cứng ở 50 Hz; chỉ `control_task` cập nhật đích. Không tạo một task riêng cho mỗi servo/ESC. Tick 1 ms không bảo đảm mỗi vòng luôn hoàn tất trong 1 ms.
 
 ## Arduino/Wokwi
 
