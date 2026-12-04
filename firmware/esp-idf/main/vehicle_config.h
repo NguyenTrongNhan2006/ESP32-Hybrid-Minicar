@@ -13,6 +13,22 @@
 #define LED_ARMED 25
 #define LED_FAILSAFE 32
 #define LED_RUNNING 33
+
+// Compile-time pin audit (ESP32-WROOM-32). A map change that lands on a
+// strapping, flash, UART0 or input-only pin now fails the build.
+#define PIN_IS_STRAPPING(p) ((p) == 0 || (p) == 2 || (p) == 5 || (p) == 12 || (p) == 15)
+#define PIN_IS_FLASH(p) ((p) >= 6 && (p) <= 11)
+#define PIN_IS_UART0(p) ((p) == 1 || (p) == 3)
+#define PIN_IS_INPUT_ONLY(p) ((p) >= 34 && (p) <= 39) // no output driver, no internal pull
+// Usable as output, or as input with an internal pull-up (E-Stop).
+#define PIN_IO_OK(p) (!PIN_IS_STRAPPING(p) && !PIN_IS_FLASH(p) && !PIN_IS_UART0(p) && !PIN_IS_INPUT_ONLY(p) && (p) <= 33)
+_Static_assert(PIN_IO_OK(PIN_STEER), "PIN_STEER: strapping/flash/UART0/input-only pin");
+_Static_assert(PIN_IO_OK(PIN_GAS), "PIN_GAS: strapping/flash/UART0/input-only pin");
+_Static_assert(PIN_IO_OK(PIN_ESC), "PIN_ESC: strapping/flash/UART0/input-only pin");
+_Static_assert(PIN_IO_OK(PIN_RCEXL_TEST), "PIN_RCEXL_TEST: strapping/flash/UART0/input-only pin");
+_Static_assert(PIN_IO_OK(PIN_ESTOP), "PIN_ESTOP needs an internal pull-up: not input-only/strapping");
+_Static_assert(PIN_IO_OK(LED_ARMED) && PIN_IO_OK(LED_FAILSAFE) && PIN_IO_OK(LED_RUNNING), "LED pin is strapping/flash/UART0/input-only");
+_Static_assert(PIN_BATTERY == 34, "board.c reads ADC1 channel 6, which is GPIO34");
 #define LOW 0
 #define HIGH 1
 #define TIMEOUT_MS 500U // Bench setting requested by user; Wokwi remains 5000 ms.
