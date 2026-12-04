@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
-const html = fs.readFileSync(new URL('../firmware/esp-idf/main/web.html', import.meta.url), 'utf8');
+const html = fs.readFileSync(new URL('../firmware/esp-idf/main/web/web.html', import.meta.url), 'utf8');
 const js = html.match(/<script>([\s\S]*?)<\/script>/)[1];
 const elements = new Map(), timers = [], listeners = new Map(), requests = [];
 let server = {state:'STOPPED',owner:0,epoch:0,battery_mv:12600,last_stop:'BOOT',message:'Ready'};

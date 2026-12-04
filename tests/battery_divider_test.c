@@ -4,7 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "../firmware/esp-idf/main/controller.c"
+#include "../firmware/esp-idf/main/src/controller.c"
 
 #if !BATTERY_SENSE_DIVIDER
 #error "compile with -DBATTERY_SENSE_DIVIDER=1"

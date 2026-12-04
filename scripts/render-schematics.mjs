@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-const out = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../schematic');
+const out = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../schematic_and_FSM');
 const e = value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const text = (x,y,value,size=18,color='#20364b',anchor='middle') => `<text x="${x}" y="${y}" text-anchor="${anchor}" font-size="${size}" fill="${color}">${e(value)}</text>`;
 const arrow = (d,color='#507089',dash=false) => `<path d="${d}" fill="none" stroke="${color}" stroke-width="2.5" ${dash?'stroke-dasharray="8 5"':''} marker-end="url(#arrow)"/>`;

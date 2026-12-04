@@ -2,7 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "../firmware/esp-idf/main/controller.c"
+#include "../firmware/esp-idf/main/src/controller.c"
 
 static uint32_t now_ms;
 static bool estop, estop_edge, hardware_ok = true, tx_blocked;

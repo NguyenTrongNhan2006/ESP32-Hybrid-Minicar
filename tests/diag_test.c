@@ -1,8 +1,8 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
-#include "../firmware/esp-idf/main/diag.c"
-#include "../firmware/esp-idf/main/vehicle_math.h"
+#include "../firmware/esp-idf/main/src/diag.c"
+#include "../firmware/esp-idf/main/include/vehicle_math.h"
 
 static unsigned checks;
 #define CHECK(x) do { ++checks; if (!(x)) { printf("FAIL line %d: %s\n", __LINE__, #x); return 1; } } while (0)

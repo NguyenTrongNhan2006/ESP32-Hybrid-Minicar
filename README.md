@@ -9,7 +9,7 @@ Firmware **C thuần trên ESP-IDF** cho ESP32-WROOM/DevKit, điều khiển th�
 1. [Mở VS Code, build và nạp ESP-IDF](docs/ESP32_WROOM.md).
 2. [Đấu chân, nguồn và hai servo](docs/PINOUT.md).
 3. [Điện thoại](docs/PHONE.md): nối Wi-Fi `ESP32-Hybrid`, mật khẩu ở USB Serial, mở `http://192.168.4.1`.
-4. [FSM, flowchart và sơ đồ hệ thống](schematic/README.md).
+4. [FSM, flowchart và sơ đồ hệ thống](schematic_and_FSM/README.md).
 5. [Test nhiễu và failsafe trước khi chạy xe](docs/HARDWARE_TESTS.md).
 
 | Thư mục | Nội dung |
@@ -17,7 +17,9 @@ Firmware **C thuần trên ESP-IDF** cho ESP32-WROOM/DevKit, điều khiển th�
 | `firmware/esp-idf/` | Firmware chính bằng C, ESP-IDF 6.0.2; timeout **500 ms**, PING mỗi 100 ms khi giữ RUN |
 | `firmware/wokwi/` | Arduino/Wokwi, timeout **5 giây**, Serial giả lập điện thoại |
 | `docs/` | [About/phạm vi](docs/ABOUT.md), hướng dẫn, pinout, review và test |
-| `schematic/` | Sơ đồ SVG tự tạo, mở trực tiếp và phóng to |
+| `schematic_and_FSM/` | FSM, flowchart, sơ đồ khối (SVG) và sơ đồ đấu dây (PDF) |
+| `measurement/` | Kết quả đo thật (ảnh logic analyzer, log, bảng số) — để trống, điền khi đo |
+| `media/` | `images/` ảnh và `videos/` video demo |
 | `tests/` | Test C, Arduino, logic giao diện và đối chiếu GPIO |
 | `scripts/` | Build hỗ trợ |
 
@@ -35,7 +37,7 @@ GitHub Actions build Arduino và ESP-IDF, chạy test logic, xuất firmware cù
 
 ```sh
 mkdir -p .build
-gcc -std=c11 -Wall -Wextra -Werror -pedantic -Ifirmware/esp-idf/main tests/controller_test.c -o .build/controller_test
+gcc -std=c11 -Wall -Wextra -Werror -pedantic -Ifirmware/esp-idf/main/include tests/controller_test.c -o .build/controller_test
 .build/controller_test
 g++ -std=c++17 -Wall -Wextra -Werror -pedantic -Itests/stubs tests/firmware_test.cpp -o .build/firmware_test
 .build/firmware_test
