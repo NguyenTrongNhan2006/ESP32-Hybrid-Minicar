@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "esp_event.h"
+#include "esp_mac.h"
 #include "esp_http_server.h"
 #include "esp_netif.h"
 #include "esp_random.h"
@@ -22,6 +23,11 @@ typedef struct {
 } phone_command_t;
 static QueueHandle_t commands;
 static EventGroupHandle_t events;
+// 2.4 GHz channel of the SoftAP (1..11). Pick 6 or 11 if channel 1 is crowded.
+#ifndef PHONE_WIFI_CHANNEL
+#define PHONE_WIFI_CHANNEL 1
+#endif
+_Static_assert(PHONE_WIFI_CHANNEL >= 1 && PHONE_WIFI_CHANNEL <= 11, "PHONE_WIFI_CHANNEL must be 1..11");
 static portMUX_TYPE status_lock = portMUX_INITIALIZER_UNLOCKED;
 static vehicle_status_t snapshot;
 static uint32_t ack_session, ack_sequence;
@@ -133,10 +139,16 @@ bool phone_init(void) {
     wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
     if (esp_wifi_init(&init) != ESP_OK || esp_wifi_set_storage(WIFI_STORAGE_RAM) != ESP_OK) return false;
     wifi_config_t cfg = {0};
-    strcpy((char*)cfg.ap.ssid, "ESP32-Hybrid");
+    // SSID carries the last two bytes of the SoftAP MAC so several boards nearby can be told
+    // apart in the Wi-Fi list. If the MAC cannot be read the SSID falls back to the plain name.
+    uint8_t mac[6] = {0};
+    char ssid[sizeof(cfg.ap.ssid)];
+    if (esp_read_mac(mac, ESP_MAC_WIFI_SOFTAP) == ESP_OK) snprintf(ssid, sizeof(ssid), "ESP32-Hybrid-%02X%02X", mac[4], mac[5]);
+    else snprintf(ssid, sizeof(ssid), "ESP32-Hybrid");
+    memcpy(cfg.ap.ssid, ssid, strlen(ssid));
     snprintf((char*)cfg.ap.password, sizeof(cfg.ap.password), "MC-%08" PRIX32, esp_random());
     cfg.ap.ssid_len = strlen((char*)cfg.ap.ssid);
-    cfg.ap.channel = 1; cfg.ap.max_connection = 1;
+    cfg.ap.channel = PHONE_WIFI_CHANNEL; cfg.ap.max_connection = 1;
     cfg.ap.authmode = WIFI_AUTH_WPA2_PSK;
     if (esp_event_handler_register(WIFI_EVENT, WIFI_EVENT_AP_STADISCONNECTED, wifi_event, NULL) != ESP_OK ||
         esp_wifi_set_mode(WIFI_MODE_AP) != ESP_OK || esp_wifi_set_config(WIFI_IF_AP, &cfg) != ESP_OK ||
@@ -154,7 +166,7 @@ bool phone_init(void) {
         httpd_register_uri_handler(server, &command) != ESP_OK ||
         httpd_register_uri_handler(server, &status) != ESP_OK) return false;
     // Startup only, before the controller accepts any ARM/RUN command.
-    printf("\nPHONE: WiFi ESP32-Hybrid | password %s | http://192.168.4.1\n", cfg.ap.password);
+    printf("\nPHONE: WiFi %s | password %s | channel %d | http://192.168.4.1\n", ssid, cfg.ap.password, PHONE_WIFI_CHANNEL);
     printf("Password changes after reset. Phone UI: ARM then hold RUN. Release = STOP.\n");
     return true;
 }

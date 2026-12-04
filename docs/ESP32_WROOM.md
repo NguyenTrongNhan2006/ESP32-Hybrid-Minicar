@@ -9,7 +9,7 @@ Project chính ở `firmware/esp-idf/`; điểm vào là `main/src/main.c:app_ma
 3. Trong extension Espressif IDF, chọn môi trường **6.0.2** đã cài. Mở **ESP-IDF Terminal** để dùng đúng Python, CMake, Ninja và compiler.
 4. Chạy `idf.py set-target esp32` một lần khi mới tạo cấu hình, rồi `idf.py build`. File app là `build/esp32_hybrid_minicar.bin`.
 5. Ngắt tải truyền động/đánh lửa, cấp riêng DevKit qua USB. Chọn cổng COM thật của board, chạy `idf.py -p COMx flash monitor` trong `firmware/esp-idf`.
-6. Monitor 115200; Ctrl+] để thoát. Đọc dòng `PHONE: WiFi ESP32-Hybrid | password ...`. Mật khẩu đổi sau reset.
+6. Monitor 115200; Ctrl+] để thoát. Đọc dòng `PHONE: WiFi ESP32-Hybrid-XXXX | password ... | channel N` (XXXX = 4 ký tự cuối MAC, khác nhau mỗi board). Mật khẩu đổi sau reset.
 
 Ví dụ từ ESP-IDF Terminal, khi đang ở root repo:
 

@@ -8,7 +8,7 @@ Firmware **C thuần trên ESP-IDF** cho ESP32-WROOM/DevKit, điều khiển th�
 
 1. [Mở VS Code, build và nạp ESP-IDF](docs/ESP32_WROOM.md).
 2. [Đấu chân, nguồn và hai servo](docs/PINOUT.md).
-3. [Điện thoại](docs/PHONE.md): nối Wi-Fi `ESP32-Hybrid`, mật khẩu ở USB Serial, mở `http://192.168.4.1`.
+3. [Điện thoại](docs/PHONE.md): nối Wi-Fi `ESP32-Hybrid-XXXX`, mật khẩu ở USB Serial, mở `http://192.168.4.1`.
 4. [FSM, flowchart và sơ đồ hệ thống](schematic_and_FSM/README.md).
 5. [Test nhiễu và failsafe trước khi chạy xe](docs/HARDWARE_TESTS.md).
 

@@ -3,7 +3,7 @@
 Bản **ESP-IDF C** có web UI trong ESP32, không cần app bên thứ ba/Internet. Wokwi Arduino chỉ có Serial giả lập.
 
 1. Flash bản C, mở USB Serial 115200 và reset.
-2. Điện thoại nối Wi-Fi **ESP32-Hybrid**, mật khẩu ở dòng `PHONE`. Mật khẩu đổi mỗi lần boot; AP chỉ nhận một thiết bị.
+2. Điện thoại nối Wi-Fi **ESP32-Hybrid-XXXX** (XXXX khác nhau mỗi board, xem dòng `PHONE`), mật khẩu ở dòng `PHONE`. Mật khẩu đổi mỗi lần boot; AP chỉ nhận một thiết bị.
 3. Giữ mạng Wi-Fi không Internet, mở **http://192.168.4.1**.
 4. Thả E-Stop, BAT SIM đủ mức; nhấn ARM, chờ ARMED.
 5. **Giữ RUN**, dùng ngón khác chỉnh lái/ga/ESC khi RUNNING. Nhả RUN hoặc STOP để dừng. Tab ẩn/mất focus cũng yêu cầu STOP.

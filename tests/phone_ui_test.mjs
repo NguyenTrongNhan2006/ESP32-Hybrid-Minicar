@@ -42,6 +42,14 @@ assert.equal(server.state,'RUNNING');assert.equal(element('gas').disabled,false)
 timer(100)();await flush();assert.equal(requests.at(-1).body,'PING');
 element('gas').value='30';element('gas').oninput();timer(80)();await flush();
 assert.equal(requests.at(-1).body,'GAS 30');
+// Steering springs back to centre on release; the zero buttons reset throttles; state chip follows the state.
+element('steer').value='120';element('steer').oninput();timer(80)();await flush();
+assert.equal(requests.at(-1).body,'STEER 120');
+element('steer').handlers.pointerup();timer(80)();await flush();
+assert.equal(element('steer').value,90);assert.equal(requests.at(-1).body,'STEER 90');
+element('gasZero').onclick();timer(80)();await flush();
+assert.equal(element('gas').value,0);assert.equal(requests.at(-1).body,'GAS 0');
+assert.equal(element('state').className,'running');assert.equal(element('gasZero').disabled,false);
 element('hold').handlers.pointerup();await flush();assert.equal(requests.at(-1).body,'STOP');
 const count=requests.length;timer(100)();await flush();assert.equal(requests.length,count);
 await timer(150)();element('arm').onclick();await flush();await timer(150)();
@@ -53,4 +61,5 @@ context.document.hidden=false;await timer(150)();
 vm.runInContext('held=true;send("ESC 100");stop();',context);await flush();
 assert.equal(requests.at(-1).body,'STOP');assert(!requests.some(x=>x.body==='ESC 100'));
 assert(requests.every(x=>x.headers['X-Control-Session']==='12345' && x.headers['X-Control-Epoch']!==undefined));
-console.log('PASS phone UI: status-only polling, ARM/hold RUN, heartbeat, sliders, release/background STOP, stale UI queue and frame headers');
+assert.equal(element('steer').disabled,true);assert.equal(element('gasZero').disabled,true);   // locked again after STOP
+console.log('PASS phone UI: status-only polling, ARM/hold RUN, heartbeat, sliders, steer spring-back, zero buttons, release/background STOP, stale UI queue and frame headers');
