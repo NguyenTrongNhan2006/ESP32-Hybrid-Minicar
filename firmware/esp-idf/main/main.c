@@ -28,17 +28,24 @@ static const char* reset_reason_name(esp_reset_reason_t reason) {
 #define CONTROL_WDT_MS 1000
 #define CONTROL_TASK_PRIO 5 // Above app_main (1); below Wi-Fi (23) which lives on the other core.
 #define CONTROL_CORE 1
+#define STACK_REPORT_MS 10000U
 
 static void control_task(void* arg) {
     (void)arg;
     ESP_ERROR_CHECK(esp_task_wdt_add(NULL));
     TickType_t last_wake = xTaskGetTickCount();
+    uint32_t next_report_ms = board_millis() + STACK_REPORT_MS;
     for (;;) {
         vehicle_poll();
         phone_poll();
         vehicle_poll();
         board_service_tx();
         ESP_ERROR_CHECK(esp_task_wdt_reset());
+        if ((int32_t)(board_millis() - next_report_ms) >= 0) {
+            next_report_ms += STACK_REPORT_MS;
+            // Free stack words ever left; if this nears 0 raise the stack size.
+            printf("STACK control_free_words=%u\n", (unsigned)uxTaskGetStackHighWaterMark(NULL));
+        }
         vTaskDelayUntil(&last_wake, 1); // Fixed 1 ms period (CONFIG_FREERTOS_HZ=1000).
     }
 }
