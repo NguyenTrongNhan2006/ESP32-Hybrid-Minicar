@@ -25,6 +25,24 @@ static const char* reset_reason_name(esp_reset_reason_t reason) {
     }
 }
 
+#define CONTROL_WDT_MS 1000
+#define CONTROL_TASK_PRIO 5 // Above app_main (1); below Wi-Fi (23) which lives on the other core.
+#define CONTROL_CORE 1
+
+static void control_task(void* arg) {
+    (void)arg;
+    ESP_ERROR_CHECK(esp_task_wdt_add(NULL));
+    TickType_t last_wake = xTaskGetTickCount();
+    for (;;) {
+        vehicle_poll();
+        phone_poll();
+        vehicle_poll();
+        board_service_tx();
+        ESP_ERROR_CHECK(esp_task_wdt_reset());
+        vTaskDelayUntil(&last_wake, 1); // Fixed 1 ms period (CONFIG_FREERTOS_HZ=1000).
+    }
+}
+
 void app_main(void) {
     const esp_reset_reason_t reset_reason = esp_reset_reason();
     printf("\nRESET_REASON=%s (%d)\n", reset_reason_name(reset_reason), (int)reset_reason);
@@ -33,22 +51,22 @@ void app_main(void) {
     if (!board_init()) printf("BOARD init failed; HARDWARE_FAULT interlock stays latched.\n");
     vehicle_init();
     if (!phone_init()) printf("PHONE unavailable; USB Serial control still available.\n");
-    // Watchdog monitors the task that actually polls safety and applies outputs.
-    // Reset is not proof of real ESC/ignition shutdown; verify hardware behavior.
+    // TWDT watches the control task (added from inside it) and both idle tasks.
+    // 1000 ms = two missed 500 ms heartbeats. Reset is not proof of real ESC/ignition
+    // shutdown; the kill relay drops because the pin goes high-Z with a pulldown.
     const esp_task_wdt_config_t watchdog = {
-        .timeout_ms = 2000, .idle_core_mask = (1U << portNUM_PROCESSORS) - 1U,
+        .timeout_ms = CONTROL_WDT_MS, .idle_core_mask = (1U << portNUM_PROCESSORS) - 1U,
         .trigger_panic = true
     };
     esp_err_t result = esp_task_wdt_reconfigure(&watchdog);
     if (result == ESP_ERR_INVALID_STATE) result = esp_task_wdt_init(&watchdog);
     ESP_ERROR_CHECK(result);
-    ESP_ERROR_CHECK(esp_task_wdt_add(NULL));
-    for (;;) {
-        vehicle_poll();
-        phone_poll();
-        vehicle_poll();
-        board_service_tx();
-        ESP_ERROR_CHECK(esp_task_wdt_reset());
-        vTaskDelay(1);
+    // Wi-Fi/lwIP/HTTP run on Core 0; the safety loop gets Core 1 to itself so radio
+    // bursts cannot delay vehicle_poll(). Cross-task data goes through phone.c's
+    // queue and spinlock only. app_main returns; outputs stay at their safe state
+    // if the task cannot be created.
+    if (xTaskCreatePinnedToCore(control_task, "control", 4096, NULL, CONTROL_TASK_PRIO,
+                                NULL, CONTROL_CORE) != pdPASS) {
+        printf("CONTROL task create failed; outputs stay safe, vehicle stays STOPPED.\n");
     }
 }
