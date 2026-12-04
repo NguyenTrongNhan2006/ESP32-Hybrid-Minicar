@@ -33,6 +33,17 @@ Lần đầu tháo linkage/đòn truyền và hạn chế hành trình. Xung ga 
 - RCEXL/relay chưa chốt nguồn, pinout, logic, kill. Không cấp coil relay từ GPIO. Không nối tắt đầu đánh lửa xuống GND nếu chưa rõ DC/magneto và hướng dẫn hãng.
 - Cần mạch dừng độc lập MCU. GPIO27 là E-Stop phần mềm; nút thường hở có thể không phát hiện đứt dây. Chưa tự đổi chân hoặc đổi loại tiếp điểm trong firmware.
 
+## Đo áp pin 3S thật (GPIO34)
+
+Mặc định firmware vẫn dùng biến trở thử bàn. Để đo pack thật: cầu chia **100 kΩ (pack+ → GPIO34) và 22 kΩ (GPIO34 → GND)**, tụ 100 nF từ GPIO34 xuống GND, rồi đặt `BATTERY_SENSE_DIVIDER` thành `1` trong `vehicle_config.h` (hoặc `-DBATTERY_SENSE_DIVIDER=1`). 12,6 V → 2,27 V, 9,9 V → 1,79 V. Firmware đọc mV đã hiệu chuẩn (`adc_cali`, line fitting), trung bình 16 mẫu (320 ms). Cổng ARM/RUN lúc nghỉ là 10,2 V; khi đang RUNNING chỉ STOP nếu trung bình dưới 9,6 V liên tục 500 ms (để sụt áp tải không gây STOP giả). Giá trị này là ước lượng, cần đo thực tế với pack và dây thật. Nếu hiệu chuẩn ADC không tạo được, firmware dùng thang danh định và độ chính xác kém hơn.
+
+## Relay kill độc lập (GPIO21)
+
+- Firmware: `PIN_KILL_RELAY = 21`, kích mức cao (`KILL_RELAY_ACTIVE_HIGH=1`). Cuộn hút chỉ được cấp khi vehicle ở **RUNNING**; ARMED, STOPPED, E-Stop, timeout, lỗi ADC/board đều hạ GPIO21 về LOW *trước* khi ghi PWM an toàn.
+- Mạch khuyến nghị: GPIO21 → 1 kΩ → base NPN (S8050/2N2222), **10 kΩ base → GND**, emitter GND chung, collector → cuộn relay 5 V, diode 1N4007 song song cuộn (catot về +5 V). Không dùng module opto active-low cấp LED từ 5 V: GPIO 3,3 V ở mức cao vẫn có thể không nhả hẳn.
+- Tiếp điểm: đấu để *cắt khi nhả* (energize-to-RUN). ESP32 reset, treo, brownout hoặc mất nguồn → pin high-Z + pulldown → relay nhả → đường kill cắt. Chọn tiếp điểm theo loại ignition/ESC thật (chưa chốt trong repo).
+- Giới hạn: firmware chỉ điều khiển cuộn. Chưa kiểm chứng trên phần cứng, chưa đo dòng cuộn/thời gian nhả. GPIO26 vẫn là PWM test cho logic analyzer, không phải relay.
+
 ## Khi nhiễu cao
 
 Đặt ESP32/antenna và dây tín hiệu xa dây bugi/cao áp, cuộn đánh lửa, pha motor và buck. Đi signal cùng dây GND tham chiếu, giữ ngắn; tránh vòng dây lớn và dòng công suất chạy qua GND tín hiệu. GND/cách ly ignition theo đúng thiết bị, không nối tắt phần cách ly quang.

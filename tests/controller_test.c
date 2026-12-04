@@ -17,6 +17,8 @@ uint32_t board_millis(void) { return now_ms; }
 bool board_estop_pressed(void) { bool edge = estop_edge; estop_edge = false; return estop || edge; }
 int board_adc_raw(void) { return adc_raw; }
 void board_gpio_write(unsigned pin, int value) { levels[pin] = value; }
+static int relay_run, relay_writes;
+void board_kill_relay(bool run) { relay_run = run; ++relay_writes; }
 void board_angle(unsigned pin, unsigned value) { angles[pin] = (int)value; }
 void board_pulse(unsigned pin, unsigned value) { pulses[pin] = (int)value; }
 size_t board_rx_available(void) { return rx_tail - rx_head; }
@@ -35,26 +37,35 @@ static void send(const char* text) {
     while (board_rx_available()) poll();
     rx_head = rx_tail = 0;
 }
+// Runs the slew limiter forward on a private clock until every output reaches its goal.
+static void settle(void) {
+    const uint32_t saved = now_ms;
+    for (unsigned i = 0; i < 400; ++i) { ++now_ms; slewTick(); }
+    now_ms = saved; lastSlewMs = saved;
+}
 static void safe(void) {
-    CHECK(state == STOPPED); CHECK(angles[18] == 90 && angles[19] == 0);
+    CHECK(state == STOPPED); CHECK(pulses[18] == 1500 && pulses[19] == 500);
     CHECK(pulses[23] == 1000 && pulses[26] == 1000);
     CHECK(levels[32] == 1 && levels[25] == 0 && levels[33] == 0);
+    CHECK(!relay_run);                            // kill relay de-energized in every non-RUNNING state
 }
 static void run_serial(void) { send("ARM\n"); CHECK(state == ARMED); send("RUN\n"); CHECK(state == RUNNING); }
 int main(void) {
     reset(); safe(); send("RUN\nGAS 100\nESC 100\nSTEER 45\n"); safe();
-    run_serial(); CHECK(pulses[26] == 1500 && levels[33] == 1);
-    send("STEER 45\nGAS 100\nESC 100\n");
-    CHECK(angles[18] == 45 && angles[19] == 135 && pulses[23] == 1600);
-    send("STEER 135\nGAS 50\nESC 50\n");
-    CHECK(angles[18] == 135 && angles[19] == 67 && pulses[23] == 1300);
+    send("ARM\n"); CHECK(state == ARMED && !relay_run);   // ARMED must not energize the relay
+    send("RUN\n"); CHECK(state == RUNNING && relay_run);
+    CHECK(pulses[26] == 1500 && levels[33] == 1);
+    send("STEER 45\nGAS 100\nESC 100\n"); settle();
+    CHECK(pulses[18] == 1000 && pulses[19] == 2000 && pulses[23] == 1600);
+    send("STEER 135\nGAS 50\nESC 50\n"); settle();
+    CHECK(pulses[18] == 2000 && pulses[19] == 1244 && pulses[23] == 1300);
     const uint32_t good_time = lastValidCommandMs;
     const char* invalid[] = {"GAS abc\n","GAS 50xyz\n","ESC -1\n","ESC 101\n","GAS 1.5\n",
       "STEER 44\n","STEER 136\n","ESC 1 2\n","ESC 999999999\n","GAS\n","PING junk\n",
       "BAT junk\n","STOP junk\n","ARM\n","RUN\n","\n","   \n"};
     for (size_t i=0;i<sizeof(invalid)/sizeof(invalid[0]);++i) {
         send(invalid[i]); CHECK(lastValidCommandMs == good_time);
-        CHECK(angles[18] == 135 && angles[19] == 67 && pulses[23] == 1300);
+        CHECK(pulses[18] == 2000 && pulses[19] == 1244 && pulses[23] == 1300);
     }
     now_ms=good_time+TIMEOUT_MS; poll(); safe(); send("RUN\n"); safe();
     puts("PASS C FSM, ranges, strict parser and timeout");
@@ -72,9 +83,31 @@ int main(void) {
     reset(); estop_edge=true; CHECK(!vehicle_execute("ARM",11,1)); safe();
     CHECK(vehicle_execute("ARM",11,2)); // A fresh operator request after release.
     CHECK(vehicle_execute("RUN",11,3)); estop_edge=true; poll(); safe();
-    reset(); run_serial(); adc_raw=3314; now_ms+=20; poll(); safe();
-    CHECK(strcmp(stopReason,"LOW_BATTERY")==0); send("ARM\nRUN\n"); safe();
-    adc_raw=4095; now_ms+=20; poll(); safe(); run_serial();
+    // RUNNING: a sag below the 9.6 V under-load limit must last the debounce window.
+    reset(); run_serial(); adc_raw=3000; { const uint32_t t0=now_ms; bool stopped=false;
+        for(unsigned i=0;i<300 && !stopped;++i) {
+            now_ms+=20; poll(); if(i%10==9) CHECK(vehicle_execute("PING",0,0));
+            stopped=state==STOPPED;
+            if(!stopped) CHECK(now_ms-t0<LOW_BATTERY_DEBOUNCE_MS+BATTERY_FILTER_SAMPLES*BATTERY_SAMPLE_MS+200);
+        }
+        CHECK(stopped && now_ms-t0>=LOW_BATTERY_DEBOUNCE_MS); }
+    safe(); CHECK(strcmp(stopReason,"LOW_BATTERY")==0); send("ARM\nRUN\n"); safe();
+    adc_raw=4095; for(unsigned i=0;i<40;++i) { now_ms+=20; poll(); } safe(); run_serial();
+    // Load sag to ~10.0 V (above 9.6 V) and a short dip never stop the vehicle.
+    reset(); run_serial(); adc_raw=3250;
+    for(unsigned i=0;i<100;++i) { now_ms+=20; poll(); if(i%10==9) CHECK(vehicle_execute("PING",0,0)); }
+    CHECK(state==RUNNING && batteryMv==10000);
+    adc_raw=3000; for(unsigned i=0;i<15;++i) { now_ms+=20; poll(); if(i==9) CHECK(vehicle_execute("PING",0,0)); }   // 300 ms dip
+    adc_raw=4095; for(unsigned i=0;i<60;++i) { now_ms+=20; poll(); if(i%10==9) CHECK(vehicle_execute("PING",0,0)); }
+    CHECK(state==RUNNING);
+    // At rest the ARM gate is 10.2 V: raw 3314 (10.197 V) is rejected, 3315 accepted.
+    reset(); adc_raw=3314; vehicle_init(); send("ARM\n"); CHECK(state==STOPPED);
+    reset(); adc_raw=3315; vehicle_init(); send("ARM\n"); CHECK(state==ARMED);
+    // Moving average: one wild sample moves it by 1/16 only; command floods do not dominate it.
+    reset(); adc_raw=4095; for(unsigned i=0;i<20;++i) { now_ms+=20; poll(); }
+    adc_raw=0; now_ms+=20; poll(); CHECK(batteryMv==12600U*15U/16U);
+    { const uint32_t before=batteryMv; for(unsigned i=0;i<50;++i) CHECK(vehicle_execute("BAT",0,0));
+      CHECK(batteryMv==before); }
     reset(); adc_raw=3315; vehicle_init(); run_serial(); CHECK(batteryMv==10200);
     reset(); send("ARM\n"); adc_raw=0; send("RUN\n"); safe();
     reset(); run_serial(); adc_raw=-1; now_ms+=20; poll(); safe(); CHECK(strcmp(stopReason,"ADC_READ_FAILED")==0);
@@ -84,7 +117,7 @@ int main(void) {
     reset(); run_serial(); send("ESC 100"); CHECK(pulses[23]==1000); estop=true; poll(); safe();
     estop=false; send("\nARM\nRUN\n"); CHECK(state==RUNNING);
     char oversized[240]; memset(oversized,'X',200); strcpy(oversized+200,"ESC 100\n"); send(oversized); CHECK(pulses[23]==1000);
-    send(" eSc\t50 \r\n"); CHECK(pulses[23]==1300);
+    send(" eSc\t50 \r\n"); settle(); CHECK(pulses[23]==1300);
     rx[0]='E'; rx[1]='S'; rx[2]='C'; rx[3]=' '; rx[4]='1'; rx[5]=0; rx[6]='\n'; rx_tail=7; rx_head=0;
     poll(); CHECK(pulses[23]==1300); rx_tail=rx_head=0;
     send("STOP\nARM\nRUN\n"); safe();
@@ -99,7 +132,7 @@ int main(void) {
     puts("PASS C partial/binary/oversized lines, floods and clock wrap");
 
     reset(); CHECK(vehicle_execute("ARM",11,1)); CHECK(vehicle_execute("RUN",11,2));
-    CHECK(vehicle_execute("GAS 50",11,3)); CHECK(angles[19]==67);
+    CHECK(vehicle_execute("GAS 50",11,3)); settle(); CHECK(pulses[19]==1244);
     uint32_t last_phone=lastValidCommandMs; now_ms+=100;
     CHECK(!vehicle_execute("PING",11,3)); CHECK(!vehicle_execute("ESC 100",22,4));
     send("PING\nESC 100\nBAT\n"); CHECK(lastValidCommandMs==last_phone && pulses[23]==1000);
@@ -114,6 +147,32 @@ int main(void) {
     reset(); CHECK(vehicle_execute("ARM",33,1)); CHECK(vehicle_execute("RUN",33,2));
     now_ms=lastValidCommandMs+TIMEOUT_MS; CHECK(!vehicle_execute("PING",33,3)); safe();
     puts("PASS C single-owner control, session isolation and replay rejection");
+
+    // Slew limiter: goals move at the configured rate, STOP and deceleration do not.
+    CHECK(vehicle_slew_step(1000,1600,3,100)==1003 && vehicle_slew_step(1599,1600,3,100)==1600);
+    CHECK(vehicle_slew_step(1600,1000,3,2000)==1000 && vehicle_slew_step(1500,1400,4,4)==1496);
+    CHECK(vehicle_slew_step(1234,1234,3,4)==1234);
+    reset(); run_serial(); settle(); CHECK(vehicle_execute("ESC 100",0,0)); CHECK(pulses[23]==1000);
+    const uint32_t t0=now_ms;
+    for(unsigned i=1;i<=20;++i) poll();
+    CHECK(lastSlewMs>t0 && pulses[23]==1000+(int)ESC_SLEW_UP_US_PER_MS*(int)(lastSlewMs-t0));
+    CHECK(pulses[23]>1000 && pulses[23]<1070);    // 3 us/ms: bounded rate, not a jump to 1600
+    int previous=pulses[23];
+    for(unsigned i=0;i<250;++i) {
+        poll(); CHECK(pulses[23]>=previous && pulses[23]-previous<=3 && pulses[23]<=1600); previous=pulses[23];
+        if(i%100==99) { CHECK(vehicle_execute("PING",0,0)); }   // keep the heartbeat alive
+    }
+    CHECK(pulses[23]==1600);
+    CHECK(vehicle_execute("ESC 0",0,0)); poll(); CHECK(pulses[23]==1000);   // deceleration is immediate
+    CHECK(vehicle_execute("STEER 135",0,0));
+    for(unsigned i=0;i<10;++i) poll();
+    CHECK(pulses[18]==1540);                      // 4 us/ms
+    CHECK(vehicle_execute("ESC 100",0,0)); for(unsigned i=0;i<10;++i) poll();
+    CHECK(pulses[23]>1000 && pulses[23]<1600);
+    send("STOP\n"); safe();                      // STOP is never ramped
+    reset(); run_serial(); settle(); CHECK(vehicle_execute("ESC 100",0,0));
+    now_ms+=300; poll(); CHECK(pulses[23]==1150); // stalled loop: one step capped at SLEW_MAX_DT_MS
+    puts("PASS C slew limiter: rate bound, instant decel, instant STOP, stall cap");
 
     CHECK(vehicle_angle_us(0)==500 && vehicle_angle_us(90)==1500 && vehicle_angle_us(135)==2000);
     CHECK(vehicle_pulse_duty(1000)==3277 && vehicle_pulse_duty(1500)==4915 && vehicle_pulse_duty(1600)==5243);

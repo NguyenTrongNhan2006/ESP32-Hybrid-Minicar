@@ -2,11 +2,14 @@
 #include "driver/gpio.h"
 #include "driver/ledc.h"
 #include "driver/uart.h"
+#include "esp_adc/adc_cali.h"
+#include "esp_adc/adc_cali_scheme.h"
 #include "esp_adc/adc_oneshot.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 
 static adc_oneshot_unit_handle_t adc;
+static adc_cali_handle_t adc_cali; // NULL when calibration is unavailable.
 static bool ready, uart_ready;
 static bool configured[4];
 static unsigned last_pulse[4];
@@ -33,6 +36,7 @@ static void hardware_fault(void) {
             last_pulse[i] = safe_us[i];
         }
     }
+    gpio_set_level(PIN_KILL_RELAY, KILL_RELAY_SAFE_LEVEL);
     gpio_set_level(LED_FAILSAFE, 1);
     gpio_set_level(LED_ARMED, 0);
     gpio_set_level(LED_RUNNING, 0);
@@ -40,6 +44,12 @@ static void hardware_fault(void) {
 
 bool board_init(void) {
     ready = false;
+    // Kill relay first: output register is set to the safe level before the driver is
+    // enabled, so the coil never sees a glitch from this firmware.
+    gpio_set_level(PIN_KILL_RELAY, KILL_RELAY_SAFE_LEVEL);
+    const gpio_config_t relay = {.pin_bit_mask = 1ULL << PIN_KILL_RELAY, .mode = GPIO_MODE_OUTPUT};
+    if (gpio_config(&relay) != ESP_OK) return false;
+    gpio_set_level(PIN_KILL_RELAY, KILL_RELAY_SAFE_LEVEL);
     const gpio_config_t leds = {
         .pin_bit_mask = (1ULL << LED_ARMED) | (1ULL << LED_FAILSAFE) | (1ULL << LED_RUNNING),
         .mode = GPIO_MODE_OUTPUT
@@ -68,7 +78,14 @@ bool board_init(void) {
     const adc_oneshot_chan_cfg_t channel_cfg = {.atten = ADC_ATTEN_DB_12, .bitwidth = ADC_BITWIDTH_12};
     if (adc_oneshot_new_unit(&adc_cfg, &adc) != ESP_OK ||
         adc_oneshot_config_channel(adc, ADC_CHANNEL_6, &channel_cfg) != ESP_OK) return false;
-    // ESP32 GPIO34 = ADC1 channel 6. Raw mapping is still a potentiometer test.
+    // ESP32 GPIO34 = ADC1 channel 6. Calibration failure is not fatal: board_adc_mv()
+    // then falls back to a nominal scale and the pack reading is less accurate.
+#if ADC_CALI_SCHEME_LINE_FITTING_SUPPORTED
+    const adc_cali_line_fitting_config_t cali_cfg = {
+        .unit_id = ADC_UNIT_1, .atten = ADC_ATTEN_DB_12, .bitwidth = ADC_BITWIDTH_12
+    };
+    if (adc_cali_create_scheme_line_fitting(&cali_cfg, &adc_cali) != ESP_OK) adc_cali = NULL;
+#endif
     const ledc_timer_config_t timer = {
         .speed_mode = LEDC_LOW_SPEED_MODE, .duty_resolution = LEDC_TIMER_16_BIT,
         .timer_num = LEDC_TIMER_0, .freq_hz = PWM_FREQUENCY_HZ, .clk_cfg = LEDC_USE_APB_CLK
@@ -102,6 +119,17 @@ int board_adc_raw(void) {
     int raw = -1;
     if (adc == NULL || adc_oneshot_read(adc, ADC_CHANNEL_6, &raw) != ESP_OK) return -1;
     return raw;
+}
+int board_adc_mv(void) {
+    const int raw = board_adc_raw();
+    if (raw < 0) return -1;
+    int mv = 0;
+    if (adc_cali != NULL && adc_cali_raw_to_voltage(adc_cali, raw, &mv) == ESP_OK) return mv;
+    return raw * (int)BATTERY_PIN_MAX_MV / 4095; // Uncalibrated nominal 12 dB scale, +-several %.
+}
+void board_kill_relay(bool run) {
+    const int level = (run && ready) ? KILL_RELAY_RUN_LEVEL : KILL_RELAY_SAFE_LEVEL;
+    if (gpio_set_level(PIN_KILL_RELAY, (uint32_t)level) != ESP_OK) hardware_fault();
 }
 void board_gpio_write(unsigned pin, int value) {
     if (gpio_set_level((gpio_num_t)pin, (uint32_t)value) != ESP_OK) hardware_fault();

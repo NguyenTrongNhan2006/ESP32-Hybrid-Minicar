@@ -86,7 +86,7 @@ async function refresh() {
     if (status && next.epoch !== status.epoch) { held = false; ++generation; resetControls(); $('hold').classList.remove('active'); }
     status = next; lastStatusAt = Date.now();
     $('state').textContent = status.state;
-    $('battery').textContent = (status.battery_mv/1000).toFixed(2)+' V SIM';
+    $('battery').textContent = (status.battery_mv/1000).toFixed(2)+(status.battery_real?' V':' V SIM');
     $('connection').textContent = status.owner && status.owner !== session ? 'Một phiên khác đang điều khiển.' : 'Đã kết nối · lần dừng: '+status.last_stop;
     $('message').textContent = status.message;
     $('arm').disabled = status.state !== 'STOPPED';
