@@ -1,0 +1,33 @@
+# Nhật ký thay đổi
+
+Mọi mục dưới đây là thay đổi mã/tài liệu đã có test host hoặc build; mục nào cần phần cứng thật được ghi rõ là chưa kiểm chứng.
+
+## Độ an toàn và độ tin cậy
+
+- **Relay kill GPIO21** (energize-to-RUN, driver NPN, pulldown 10 kΩ): hút chỉ khi RUNNING, nhả ở mọi trạng thái khác. GPIO được cấu hình ở mức an toàn trước khi bật driver. Chưa kiểm chứng trên phần cứng; chưa nối tiếp điểm vào ignition.
+- **`control_task` ghim Core 1** (ưu tiên 5, `vTaskDelayUntil`), Wi-Fi/HTTP ở Core 0. **TWDT 1000 ms** (trước đây 2 s), panic khi treo.
+- **Lọc ADC**: median của 3 lần đọc loại spike, rồi trung bình trượt 16 mẫu.
+- **Đo pin thật (tùy chọn)**: `BATTERY_SENSE_DIVIDER=1`, cầu chia 100k/22k, `adc_cali`; ngưỡng 10.2 V (nghỉ) / 9.6 V (đang chạy, debounce 500 ms). Mặc định vẫn là biến trở mô phỏng.
+- **Bộ đếm reset** trong RTC no-init (brownout, TWDT, INT WDT, panic, khác); reset EN/phần mềm không tính. Chưa kiểm chứng giữ dữ liệu qua brownout thật.
+- **Log chẩn đoán**: `RESET_REASON`, `RESET_LOG`, `STACK control_free_bytes` mỗi 10 s, `REJECT: bad line why=... hex=...`.
+
+## Điện thoại
+
+- SSID `ESP32-Hybrid-XXXX` (4 ký tự cuối MAC), mật khẩu `MC-<8 hex>` đổi mỗi lần boot, tối đa 1 client, kênh 1 (`PHONE_WIFI_CHANNEL`).
+- Giao diện web mới: bố cục ngang, STOP cố định, lái tự về giữa, nút zero ga/ESC, màu theo trạng thái. Trang HTTP nên không có Wake Lock thật; tắt màn hình là mất điều khiển và xe dừng.
+- JSON trạng thái có thêm `battery_real`.
+
+## Cấu trúc repo
+
+- `firmware/esp-idf/main/` tách `src/`, `include/`, `web/`.
+- `schematic_and_FSM/`: bốn sơ đồ SVG (sinh bằng `scripts/render-schematics.mjs`) và `wiring/*.pdf`.
+- Thư mục trống `media/` (ảnh/video demo) và `measurement/` (kết quả đo).
+- CI chạy thêm `battery_divider_test` và `diag_test`.
+
+## Test
+
+controller 7869 phép kiểm tra, divider 14, diag 19, `firmware_test.cpp` 453, kiểm tra wiring và UI điện thoại bằng Node.
+
+## Chưa kiểm chứng
+
+Xung PWM bằng logic analyzer, relay thật, pack thật, EMI khi có bugi, cảm giác UI trên điện thoại, các ngưỡng điện áp và TWDT (đang là ước lượng).

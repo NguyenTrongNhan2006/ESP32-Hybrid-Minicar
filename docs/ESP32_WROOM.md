@@ -29,6 +29,10 @@ COMx là placeholder, phải thay bằng cổng thật. Terminal PowerShell chư
 - Đo xung từ lúc boot/reset; trạng thái chân trước board_init và hành vi ESC khi mất PWM chưa được app bảo đảm.
 - Chỉ ghép servo sau khi đo nguồn ngoài, kiểm tra connector, tháo linkage để hiệu chuẩn ga đóng.
 
+## Log khi chạy và gõ lệnh serial
+
+Monitor in lúc boot: `RESET_REASON=...`, `RESET_LOG ...` (bộ đếm reset bất thường, xóa khi rút nguồn), dòng `PHONE: WiFi ...`, rồi mỗi 10 giây `STACK control_free_bytes=N` (số byte còn trống của `control_task`). Lệnh lỗi in `REJECT: bad line why=... hex=...`: `hex` là các byte board nhận được. Gõ lệnh bằng **bộ gõ tiếng Anh**; Unikey/Telex biến `AR` thành `Ả` và gửi thêm mã Backspace nên dòng bị từ chối. Monitor ESP-IDF không hiện chữ bạn gõ; nếu cần, dùng `python -m serial.tools.miniterm COM12 115200 --eol LF --echo` (đóng monitor trước vì cổng chỉ một chương trình dùng).
+
 Cấu trúc `firmware/esp-idf/main/`: `src/` chứa `.c`, `include/` chứa `.h`, `web/` chứa trang điện thoại.
 
 | File | Trách nhiệm |

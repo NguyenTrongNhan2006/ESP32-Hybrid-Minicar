@@ -7,9 +7,10 @@ Giữ nguyên GPIO đã thống nhất. Dùng tên GPIO in trên DevKit, không 
 | Servo lái | 18 | Signal servo lái | Nguồn ngoài phù hợp |
 | Servo ga xăng | 19 | Signal servo ga | 0° chưa chứng minh bướm ga đóng |
 | ESC BLDC | 23 | Analyzer D0 trước; sau xác minh mới nối signal ESC | Test 50 Hz, 1000–1600 µs; idle 1000 µs |
+| Relay kill | 21 | 1 kΩ → base NPN (10 kΩ kéo xuống) → cuộn relay 5 V | Active-high, energize-to-RUN; xem mục Relay kill |
 | RCEXL test | 26 | Analyzer D1 | Test 1000/1500 µs; chưa nối ignition |
 | E-Stop | 27 | Nút thường hở về GND | INPUT_PULLUP; LOW = dừng |
-| BAT SIM | 34 | SIG/wiper biến trở | Hai đầu biến trở 3V3/GND; ADC1 channel 6 |
+| BAT | 34 | Mặc định: SIG/wiper biến trở; tùy chọn: điểm giữa cầu chia 100k/22k | Biến trở 3V3/GND (SIM) hoặc cầu chia khi `BATTERY_SENSE_DIVIDER=1`; ADC1 channel 6 |
 | LED xanh ARMED | 25 | 220–330 Ω → anode; cathode → GND | Sáng ở ARMED |
 | LED đỏ STOPPED | 32 | 220–330 Ω → anode; cathode → GND | Sáng khi STOPPED/failsafe |
 | LED vàng RUNNING | 33 | 220–330 Ω → anode; cathode → GND | Sáng ở RUNNING |
@@ -29,8 +30,8 @@ Lần đầu tháo linkage/đòn truyền và hạn chế hành trình. Xung ga 
 
 - Thử tín hiệu: cấp DevKit bằng USB. Khi lắp xe có thể dùng buck 5 V riêng vào 5V/GND của **đúng board hỗ trợ**, sau khi đối chiếu board/đo nguồn. Không song song USB/5V/3V3; [DevKitC V4 quy định chọn một đường cấp](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32/esp32-devkitc/user_guide.html).
 - ESC: xác minh connector signal/GND, mức 3.3 V, BEC, dải xung và mất tín hiệu. Không chập đầu dương BEC với đầu ra buck khác. Chọn một nguồn servo, cách điện đầu dương nguồn còn lại theo thiết kế.
-- 3S đầy có thể 12.6 V. GPIO34 hiện **chỉ nối biến trở**, không nối pack/5 V trực tiếp. Đo pin thật cần cầu chia áp, lọc/bảo vệ, ADC hiệu chuẩn và thay phép quy đổi. Hiện BAT không bảo vệ pin thật.
-- RCEXL/relay chưa chốt nguồn, pinout, logic, kill. Không cấp coil relay từ GPIO. Không nối tắt đầu đánh lửa xuống GND nếu chưa rõ DC/magneto và hướng dẫn hãng.
+- 3S đầy có thể 12.6 V. Mặc định GPIO34 **chỉ nối biến trở**, không nối pack/5 V trực tiếp. Đo pin thật cần cầu chia áp, lọc/bảo vệ và bật `BATTERY_SENSE_DIVIDER=1` (xem mục dưới); ở chế độ mặc định BAT không bảo vệ pin thật.
+- RCEXL và đường nối tiếp điểm relay vào ignition chưa chốt nguồn, pinout, logic. GPIO21 chỉ điều khiển transistor, không cấp cuộn relay trực tiếp từ GPIO. Không nối tắt đầu đánh lửa xuống GND nếu chưa rõ DC/magneto và hướng dẫn hãng.
 - Cần mạch dừng độc lập MCU. GPIO27 là E-Stop phần mềm; nút thường hở có thể không phát hiện đứt dây. Chưa tự đổi chân hoặc đổi loại tiếp điểm trong firmware.
 
 ## Đo áp pin 3S thật (GPIO34)

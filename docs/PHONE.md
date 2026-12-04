@@ -11,6 +11,10 @@ Bản **ESP-IDF C** có web UI trong ESP32, không cần app bên thứ ba/Inter
 
 Khi giữ RUN và còn trạng thái mới, UI gửi PING mỗi **100 ms**. GET trạng thái mỗi 150 ms không duy trì heartbeat. Server timeout **500 ms**; Wi-Fi disconnect cũng yêu cầu STOP. Lệnh UI đợi >150 ms bị hủy, lệnh nằm queue firmware >100 ms bị từ chối. Trình duyệt có thể bị hệ điều hành trì hoãn; phải thử khóa màn hình/chuyển app/mất sóng theo [bảng test](HARDWARE_TESTS.md).
 
+## Giao diện
+
+Bố cục ngang (xoay điện thoại): cột trái là thanh lái, cột giữa là trạng thái, ARM, GIỮ ĐỂ RUN và STOP, cột phải là ga xăng và ESC. Thanh lái tự về 90° khi thả tay; nút `0` đưa ga/ESC về 0. Màu trạng thái: STOPPED đỏ, ARMED vàng, RUNNING xanh. Rung và giữ sáng màn hình chỉ chạy khi trình duyệt hỗ trợ (trang HTTP thường không được dùng Wake Lock), nên hãy đặt thời gian chờ tắt màn hình dài: màn hình tắt là mất điều khiển và board dừng. Tên Wi-Fi mang 4 ký tự cuối MAC để phân biệt nhiều board; kênh đổi bằng `PHONE_WIFI_CHANNEL` trong `phone.c`.
+
 ## Giao thức
 
 `POST /api/command`, body ASCII như `ARM`, `ESC 20`, tối đa 47 ký tự. Headers:
