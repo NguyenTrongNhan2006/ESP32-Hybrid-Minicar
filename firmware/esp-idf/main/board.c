@@ -36,6 +36,7 @@ static void hardware_fault(void) {
             last_pulse[i] = safe_us[i];
         }
     }
+    gpio_set_level(PIN_KILL_RELAY, KILL_RELAY_SAFE_LEVEL);
     gpio_set_level(LED_FAILSAFE, 1);
     gpio_set_level(LED_ARMED, 0);
     gpio_set_level(LED_RUNNING, 0);
@@ -43,6 +44,12 @@ static void hardware_fault(void) {
 
 bool board_init(void) {
     ready = false;
+    // Kill relay first: output register is set to the safe level before the driver is
+    // enabled, so the coil never sees a glitch from this firmware.
+    gpio_set_level(PIN_KILL_RELAY, KILL_RELAY_SAFE_LEVEL);
+    const gpio_config_t relay = {.pin_bit_mask = 1ULL << PIN_KILL_RELAY, .mode = GPIO_MODE_OUTPUT};
+    if (gpio_config(&relay) != ESP_OK) return false;
+    gpio_set_level(PIN_KILL_RELAY, KILL_RELAY_SAFE_LEVEL);
     const gpio_config_t leds = {
         .pin_bit_mask = (1ULL << LED_ARMED) | (1ULL << LED_FAILSAFE) | (1ULL << LED_RUNNING),
         .mode = GPIO_MODE_OUTPUT
@@ -119,6 +126,10 @@ int board_adc_mv(void) {
     int mv = 0;
     if (adc_cali != NULL && adc_cali_raw_to_voltage(adc_cali, raw, &mv) == ESP_OK) return mv;
     return raw * (int)BATTERY_PIN_MAX_MV / 4095; // Uncalibrated nominal 12 dB scale, +-several %.
+}
+void board_kill_relay(bool run) {
+    const int level = (run && ready) ? KILL_RELAY_RUN_LEVEL : KILL_RELAY_SAFE_LEVEL;
+    if (gpio_set_level(PIN_KILL_RELAY, (uint32_t)level) != ESP_OK) hardware_fault();
 }
 void board_gpio_write(unsigned pin, int value) {
     if (gpio_set_level((gpio_num_t)pin, (uint32_t)value) != ESP_OK) hardware_fault();

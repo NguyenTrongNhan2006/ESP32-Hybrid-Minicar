@@ -20,6 +20,7 @@ bool board_estop_pressed(void) { return false; }
 int board_adc_raw(void) { CHECK(0 && "divider mode must read calibrated mV"); return 0; }
 int board_adc_mv(void) { return pin_mv; }
 void board_gpio_write(unsigned pin, int value) { (void)pin; (void)value; }
+void board_kill_relay(bool run) { (void)run; }
 void board_angle(unsigned pin, unsigned value) { (void)pin; (void)value; }
 void board_pulse(unsigned pin, unsigned value) { (void)pin; (void)value; }
 size_t board_rx_available(void) { return 0; }

@@ -105,6 +105,7 @@ void updateLeds(void) {
 
 // Safe outputs are applied immediately: slew limiting never delays a STOP.
 void safeOutputs(void) {
+  board_kill_relay(false);              // Cut the independent kill path before anything else.
   steerTarget = 90; gasTarget = escTarget = 0;
   gasGoalUs = gasUs = (int)vehicle_angle_us(GAS_CLOSED_DEG);
   escGoalUs = escUs = ESC_STOP_US;
@@ -267,6 +268,7 @@ void processCommand(char* line) {
       }
       state = RUNNING;
       safeOutputs();
+      board_kill_relay(true);
       board_pulse(PIN_RCEXL_TEST, RCEXL_RUN_TEST_US);
       acceptedCommand();
       reply("RUNNING: send PING or valid command before %u ms\n", TIMEOUT_MS);

@@ -17,6 +17,8 @@ uint32_t board_millis(void) { return now_ms; }
 bool board_estop_pressed(void) { bool edge = estop_edge; estop_edge = false; return estop || edge; }
 int board_adc_raw(void) { return adc_raw; }
 void board_gpio_write(unsigned pin, int value) { levels[pin] = value; }
+static int relay_run, relay_writes;
+void board_kill_relay(bool run) { relay_run = run; ++relay_writes; }
 void board_angle(unsigned pin, unsigned value) { angles[pin] = (int)value; }
 void board_pulse(unsigned pin, unsigned value) { pulses[pin] = (int)value; }
 size_t board_rx_available(void) { return rx_tail - rx_head; }
@@ -45,11 +47,14 @@ static void safe(void) {
     CHECK(state == STOPPED); CHECK(pulses[18] == 1500 && pulses[19] == 500);
     CHECK(pulses[23] == 1000 && pulses[26] == 1000);
     CHECK(levels[32] == 1 && levels[25] == 0 && levels[33] == 0);
+    CHECK(!relay_run);                            // kill relay de-energized in every non-RUNNING state
 }
 static void run_serial(void) { send("ARM\n"); CHECK(state == ARMED); send("RUN\n"); CHECK(state == RUNNING); }
 int main(void) {
     reset(); safe(); send("RUN\nGAS 100\nESC 100\nSTEER 45\n"); safe();
-    run_serial(); CHECK(pulses[26] == 1500 && levels[33] == 1);
+    send("ARM\n"); CHECK(state == ARMED && !relay_run);   // ARMED must not energize the relay
+    send("RUN\n"); CHECK(state == RUNNING && relay_run);
+    CHECK(pulses[26] == 1500 && levels[33] == 1);
     send("STEER 45\nGAS 100\nESC 100\n"); settle();
     CHECK(pulses[18] == 1000 && pulses[19] == 2000 && pulses[23] == 1600);
     send("STEER 135\nGAS 50\nESC 50\n"); settle();

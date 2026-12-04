@@ -6,6 +6,7 @@ uint32_t board_millis(void);
 bool board_estop_pressed(void);
 int board_adc_raw(void);
 int board_adc_mv(void); // Calibrated millivolts on the ADC pin, or -1 on failure.
+void board_kill_relay(bool run); // false (or board not ready) = de-energized/safe.
 void board_gpio_write(unsigned pin, int value);
 void board_angle(unsigned pin, unsigned angle);
 void board_pulse(unsigned pin, unsigned pulse_us);

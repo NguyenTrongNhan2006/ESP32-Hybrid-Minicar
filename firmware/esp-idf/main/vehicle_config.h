@@ -9,6 +9,7 @@
 #define PIN_ESC 23
 #define PIN_RCEXL_TEST 26
 #define PIN_ESTOP 27
+#define PIN_KILL_RELAY 21 // Independent kill relay: NPN driver, 10k pulldown on the base.
 #define PIN_BATTERY 34
 #define LED_ARMED 25
 #define LED_FAILSAFE 32
@@ -26,11 +27,20 @@ _Static_assert(PIN_IO_OK(PIN_STEER), "PIN_STEER: strapping/flash/UART0/input-onl
 _Static_assert(PIN_IO_OK(PIN_GAS), "PIN_GAS: strapping/flash/UART0/input-only pin");
 _Static_assert(PIN_IO_OK(PIN_ESC), "PIN_ESC: strapping/flash/UART0/input-only pin");
 _Static_assert(PIN_IO_OK(PIN_RCEXL_TEST), "PIN_RCEXL_TEST: strapping/flash/UART0/input-only pin");
+_Static_assert(PIN_IO_OK(PIN_KILL_RELAY), "PIN_KILL_RELAY: strapping/flash/UART0/input-only pin");
 _Static_assert(PIN_IO_OK(PIN_ESTOP), "PIN_ESTOP needs an internal pull-up: not input-only/strapping");
 _Static_assert(PIN_IO_OK(LED_ARMED) && PIN_IO_OK(LED_FAILSAFE) && PIN_IO_OK(LED_RUNNING), "LED pin is strapping/flash/UART0/input-only");
 _Static_assert(PIN_BATTERY == 34, "board.c reads ADC1 channel 6, which is GPIO34");
 #define LOW 0
 #define HIGH 1
+// Kill relay is energize-to-RUN: coil driven only while RUNNING, so a reset, crash,
+// brownout or unpowered ESP32 (high-Z pin + pulldown) drops it. Set 0 for an
+// active-low driver stage; the safe (de-energized) level then becomes HIGH.
+#ifndef KILL_RELAY_ACTIVE_HIGH
+#define KILL_RELAY_ACTIVE_HIGH 1
+#endif
+#define KILL_RELAY_RUN_LEVEL (KILL_RELAY_ACTIVE_HIGH ? HIGH : LOW)
+#define KILL_RELAY_SAFE_LEVEL (KILL_RELAY_ACTIVE_HIGH ? LOW : HIGH)
 #define TIMEOUT_MS 500U // Bench setting requested by user; Wokwi remains 5000 ms.
 #define BATTERY_SAMPLE_MS 20U
 // Battery sensing. 0 (default) = bench potentiometer on GPIO34 (raw 0..4095 maps to
