@@ -43,8 +43,8 @@ static void control_task(void* arg) {
         ESP_ERROR_CHECK(esp_task_wdt_reset());
         if ((int32_t)(board_millis() - next_report_ms) >= 0) {
             next_report_ms += STACK_REPORT_MS;
-            // Free stack words ever left; if this nears 0 raise the stack size.
-            printf("STACK control_free_words=%u\n", (unsigned)uxTaskGetStackHighWaterMark(NULL));
+            // Free stack bytes ever left; if this nears 0 raise the stack size.
+            printf("STACK control_free_bytes=%u\n", (unsigned)uxTaskGetStackHighWaterMark(NULL));
         }
         vTaskDelayUntil(&last_wake, 1); // Fixed 1 ms period (CONFIG_FREERTOS_HZ=1000).
     }

@@ -12,6 +12,11 @@ uint32_t batteryMv = 0;   // Moving average of periodic samples.
 bool outputsReady = false;
 bool adcOk = false;
 char serialLine[SERIAL_LINE_SIZE];
+// Diagnostics for REJECTed serial lines: why, and the first bytes seen (hex).
+static const char* rejectWhy = "unknown";
+static uint8_t seenBytes[8];
+static uint8_t seenCount;
+static uint16_t seenTotal;
 size_t serialLength = 0;
 bool discardLine = false;
 bool discardPendingRx = false;
@@ -142,6 +147,7 @@ void forceStop(const char* reason) {
   state = STOPPED;
   stopReason = reason;
   safeOutputs();                        // Apply outputs before diagnostics.
+  if (!discardLine && serialLength != 0) rejectWhy = "interlock_mid_line";
   discardLine = discardLine || serialLength != 0;
   serialLength = 0;
   discardPendingRx = board_rx_available() > 0; // Drop commands queued before stop.
@@ -305,7 +311,12 @@ void serviceSerial(void) {
     enforceSafety();
     const char c = (char)board_rx_read();
     const bool endOfLine = c == '\r' || c == '\n';
+    if (!endOfLine) {
+      if (seenCount < sizeof(seenBytes)) seenBytes[seenCount++] = (uint8_t)c;
+      if (seenTotal < 0xFFFF) ++seenTotal;
+    }
     if (discardPendingRx) {
+      if (!endOfLine) rejectWhy = "dropped_after_stop";
       discardLine = !endOfLine;
       if (!board_rx_available()) discardPendingRx = false;
       continue;
@@ -314,8 +325,14 @@ void serviceSerial(void) {
       if (discardLine) {
         discardLine = false;
         serialLength = 0;
-        reply("REJECT: discarded incomplete, oversized or invalid line\n");
+        char hex[2 * sizeof(seenBytes) + 1];
+        for (uint8_t i = 0; i < seenCount; ++i) snprintf(hex + 2 * i, 3, "%02X", (unsigned)seenBytes[i]);
+        hex[2 * seenCount] = '\0';
+        reply("REJECT: bad line why=%s len=%u hex=%s\n",
+              rejectWhy, (unsigned)seenTotal, hex);
+        seenCount = 0; seenTotal = 0; rejectWhy = "unknown";
       } else if (serialLength) {
+        seenCount = 0; seenTotal = 0; rejectWhy = "unknown";
         serialLine[serialLength] = '\0';
         serialLength = 0;
         currentSource = currentSequence = 0;
@@ -326,6 +343,7 @@ void serviceSerial(void) {
     if (discardLine) continue;
     if (((uint8_t)c < 32 && c != '\t') || (uint8_t)c > 126 ||
         serialLength >= sizeof(serialLine) - 1) {
+      rejectWhy = serialLength >= sizeof(serialLine) - 1 ? "oversized" : "invalid_byte";
       discardLine = true;               // Never execute a valid-looking suffix.
       serialLength = 0;
       continue;
