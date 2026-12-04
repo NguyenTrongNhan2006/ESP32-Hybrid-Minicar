@@ -1,7 +1,9 @@
 #include "board.h"
 #include "controller.h"
 #include "phone.h"
+#include "diag.h"
 #include <stdio.h>
+#include "esp_attr.h"
 #include "esp_system.h"
 #include "esp_task_wdt.h"
 #include "freertos/FreeRTOS.h"
@@ -50,9 +52,29 @@ static void control_task(void* arg) {
     }
 }
 
+// Survives every reset except loss of power; validity is checked via diag_log.magic.
+static RTC_NOINIT_ATTR diag_log_t diag_log;
+
+static diag_reset_t diag_class(esp_reset_reason_t reason) {
+    switch (reason) {
+        case ESP_RST_POWERON: return DIAG_RESET_POWERON;
+        case ESP_RST_EXT:
+        case ESP_RST_SW:
+        case ESP_RST_DEEPSLEEP: return DIAG_RESET_USER;
+        case ESP_RST_BROWNOUT: return DIAG_RESET_BROWNOUT;
+        case ESP_RST_TASK_WDT: return DIAG_RESET_TASK_WDT;
+        case ESP_RST_INT_WDT: return DIAG_RESET_INT_WDT;
+        case ESP_RST_PANIC: return DIAG_RESET_PANIC;
+        default: return DIAG_RESET_OTHER;
+    }
+}
+
 void app_main(void) {
     const esp_reset_reason_t reset_reason = esp_reset_reason();
     printf("\nRESET_REASON=%s (%d)\n", reset_reason_name(reset_reason), (int)reset_reason);
+    diag_note_reset(&diag_log, diag_class(reset_reason));
+    char diag_text[128];
+    if (diag_format(&diag_log, diag_text, sizeof(diag_text)) > 0) printf("%s\n", diag_text);
     // A failed init leaves board_is_ready() false, which the controller reports
     // as the latched HARDWARE_FAULT interlock; log it so the cause is visible.
     if (!board_init()) printf("BOARD init failed; HARDWARE_FAULT interlock stays latched.\n");

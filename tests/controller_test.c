@@ -15,7 +15,11 @@ bool board_init(void) { return true; }
 bool board_is_ready(void) { return hardware_ok; }
 uint32_t board_millis(void) { return now_ms; }
 bool board_estop_pressed(void) { bool edge = estop_edge; estop_edge = false; return estop || edge; }
-int board_adc_raw(void) { return adc_raw; }
+static unsigned adc_calls, adc_spike_period; static int adc_spike_value;
+int board_adc_raw(void) {
+    if (adc_spike_period && ++adc_calls % adc_spike_period == 0) return adc_spike_value;
+    return adc_raw;
+}
 void board_gpio_write(unsigned pin, int value) { levels[pin] = value; }
 static int relay_run, relay_writes;
 void board_kill_relay(bool run) { relay_run = run; ++relay_writes; }
@@ -25,6 +29,7 @@ size_t board_rx_available(void) { return rx_tail - rx_head; }
 int board_rx_read(void) { return rx_head < rx_tail ? rx[rx_head++] : -1; }
 void board_tx_try(const char* data, size_t length) { (void)data; (void)length; if (tx_blocked) return; }
 static void reset(void) {
+    adc_spike_period = 0; adc_calls = 0;
     now_ms = 0; estop = estop_edge = false; hardware_ok = true; tx_blocked = false; adc_raw = 4095;
     rx_head = rx_tail = 0; memset(angles,0,sizeof(angles)); memset(pulses,0,sizeof(pulses));
     vehicle_init();
@@ -111,6 +116,24 @@ int main(void) {
     reset(); adc_raw=3315; vehicle_init(); run_serial(); CHECK(batteryMv==10200);
     reset(); send("ARM\n"); adc_raw=0; send("RUN\n"); safe();
     reset(); run_serial(); adc_raw=-1; now_ms+=20; poll(); safe(); CHECK(strcmp(stopReason,"ADC_READ_FAILED")==0);
+    // One glitched read in every three is rejected by the median: no false LOW_BATTERY at rest,
+    // the average stays on the true value, and RUN is not tripped.
+    reset(); adc_raw=4095; adc_spike_period=3; adc_spike_value=0;
+    for(unsigned i=0;i<40;++i) { now_ms+=20; poll(); }
+    CHECK(batteryMv==12600 && batteryInstMv==12600); send("ARM\n"); CHECK(state==ARMED); send("RUN\n"); CHECK(state==RUNNING);
+    for(unsigned i=0;i<60;++i) { now_ms+=20; poll(); if(i%10==9) CHECK(vehicle_execute("PING",0,0)); }
+    CHECK(state==RUNNING && batteryMv==12600);
+    // A high glitch must not hide a genuinely low pack either.
+    reset(); adc_raw=3000; adc_spike_period=3; adc_spike_value=4095;
+    for(unsigned i=0;i<40;++i) { now_ms+=20; poll(); }
+    CHECK(batteryMv==(uint32_t)3000*12600U/4095U); send("ARM\n"); CHECK(state==STOPPED);
+    // Out-of-range glitch (raw > 4095) counts as an invalid read: two valid reads still work.
+    reset(); adc_raw=4095; adc_spike_period=3; adc_spike_value=9999;
+    for(unsigned i=0;i<10;++i) { now_ms+=20; poll(); }
+    send("ARM\n"); CHECK(state==ARMED);
+    // Spikes on every read (all invalid) are an ADC fault, still fail-safe.
+    reset(); adc_spike_period=1; adc_spike_value=-1; now_ms+=20; poll(); CHECK(strcmp(stopReason,"ADC_READ_FAILED")==0);
+    adc_spike_period=0;
     reset(); run_serial(); hardware_ok=false; poll(); safe(); CHECK(strcmp(stopReason,"HARDWARE_FAULT")==0);
     puts("PASS C deadline, E-Stop, low battery and ADC/hardware faults");
 

@@ -76,21 +76,3 @@ _Static_assert(PIN_BATTERY == 34, "board.c reads ADC1 channel 6, which is GPIO34
 #define GAS_SLEW_US_PER_MS 4U
 #define ESC_SLEW_UP_US_PER_MS 3U  // 1000 -> 1600 us in 200 ms
 #define SLEW_MAX_DT_MS 50U        // Cap one step after a stalled loop.
-
-// Pack millivolts from the calibrated voltage on the divider tap (rounded).
-static inline uint32_t vehicle_divider_pack_mv(uint32_t pin_mv) {
-    return (pin_mv * (BATTERY_DIVIDER_TOP_OHM + BATTERY_DIVIDER_BOTTOM_OHM) +
-            BATTERY_DIVIDER_BOTTOM_OHM / 2U) / BATTERY_DIVIDER_BOTTOM_OHM;
-}
-static inline uint32_t vehicle_pulse_duty(unsigned pulse_us) {
-    return (pulse_us * (1U << PWM_RESOLUTION_BITS) + PWM_PERIOD_US / 2U) / PWM_PERIOD_US;
-}
-// Moves cur toward goal by at most max_up (rising) or max_down (falling).
-static inline int vehicle_slew_step(int cur, int goal, int max_up, int max_down) {
-    if (goal > cur) return goal - cur > max_up ? cur + max_up : goal;
-    if (goal < cur) return cur - goal > max_down ? cur - max_down : goal;
-    return cur;
-}
-static inline unsigned vehicle_angle_us(unsigned degrees) {
-    return 500U + degrees * 2000U / 180U;
-}
