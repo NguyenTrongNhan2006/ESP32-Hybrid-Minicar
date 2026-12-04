@@ -2,11 +2,14 @@
 #include "driver/gpio.h"
 #include "driver/ledc.h"
 #include "driver/uart.h"
+#include "esp_adc/adc_cali.h"
+#include "esp_adc/adc_cali_scheme.h"
 #include "esp_adc/adc_oneshot.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 
 static adc_oneshot_unit_handle_t adc;
+static adc_cali_handle_t adc_cali; // NULL when calibration is unavailable.
 static bool ready, uart_ready;
 static bool configured[4];
 static unsigned last_pulse[4];
@@ -68,7 +71,14 @@ bool board_init(void) {
     const adc_oneshot_chan_cfg_t channel_cfg = {.atten = ADC_ATTEN_DB_12, .bitwidth = ADC_BITWIDTH_12};
     if (adc_oneshot_new_unit(&adc_cfg, &adc) != ESP_OK ||
         adc_oneshot_config_channel(adc, ADC_CHANNEL_6, &channel_cfg) != ESP_OK) return false;
-    // ESP32 GPIO34 = ADC1 channel 6. Raw mapping is still a potentiometer test.
+    // ESP32 GPIO34 = ADC1 channel 6. Calibration failure is not fatal: board_adc_mv()
+    // then falls back to a nominal scale and the pack reading is less accurate.
+#if ADC_CALI_SCHEME_LINE_FITTING_SUPPORTED
+    const adc_cali_line_fitting_config_t cali_cfg = {
+        .unit_id = ADC_UNIT_1, .atten = ADC_ATTEN_DB_12, .bitwidth = ADC_BITWIDTH_12
+    };
+    if (adc_cali_create_scheme_line_fitting(&cali_cfg, &adc_cali) != ESP_OK) adc_cali = NULL;
+#endif
     const ledc_timer_config_t timer = {
         .speed_mode = LEDC_LOW_SPEED_MODE, .duty_resolution = LEDC_TIMER_16_BIT,
         .timer_num = LEDC_TIMER_0, .freq_hz = PWM_FREQUENCY_HZ, .clk_cfg = LEDC_USE_APB_CLK
@@ -102,6 +112,13 @@ int board_adc_raw(void) {
     int raw = -1;
     if (adc == NULL || adc_oneshot_read(adc, ADC_CHANNEL_6, &raw) != ESP_OK) return -1;
     return raw;
+}
+int board_adc_mv(void) {
+    const int raw = board_adc_raw();
+    if (raw < 0) return -1;
+    int mv = 0;
+    if (adc_cali != NULL && adc_cali_raw_to_voltage(adc_cali, raw, &mv) == ESP_OK) return mv;
+    return raw * (int)BATTERY_PIN_MAX_MV / 4095; // Uncalibrated nominal 12 dB scale, +-several %.
 }
 void board_gpio_write(unsigned pin, int value) {
     if (gpio_set_level((gpio_num_t)pin, (uint32_t)value) != ESP_OK) hardware_fault();

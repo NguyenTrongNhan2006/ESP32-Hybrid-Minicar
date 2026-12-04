@@ -8,7 +8,7 @@ VehicleState state = STOPPED;
 const char* stopReason = "BOOT";
 uint32_t lastValidCommandMs = 0;
 uint32_t lastBatterySampleMs = 0;
-uint32_t batteryMv = 0;
+uint32_t batteryMv = 0;   // Moving average of periodic samples.
 bool outputsReady = false;
 bool adcOk = false;
 char serialLine[SERIAL_LINE_SIZE];
@@ -21,6 +21,10 @@ static int steerTarget = 90, gasTarget, escTarget;
 // Pulse widths in microseconds: applied (on the pin) vs goal (last command).
 static int steerUs, gasUs, escUs, steerGoalUs, gasGoalUs, escGoalUs;
 static uint32_t lastSlewMs;
+// Battery filter: ring of periodic samples plus the latest instantaneous reading.
+static uint32_t batteryRing[BATTERY_FILTER_SAMPLES], batterySum, batteryInstMv, lowSinceMs;
+static unsigned batteryCount, batteryHead;
+static bool lowTiming, lowRunTripped;
 static char lastReply[128];
 
 // Never wait for TX space: a flooded monitor must not block failsafe.
@@ -43,16 +47,53 @@ const char* stateName(void) {
   return "STOPPED";
 }
 
+static void resetBatteryFilter(void) {
+  batterySum = batteryInstMv = batteryMv = 0;
+  batteryCount = batteryHead = 0;
+  lowTiming = lowRunTripped = false;
+}
+
+// Reads the pack voltage once. False means the ADC reading is unusable.
+static bool readBatteryInstant(uint32_t* mv) {
+#if BATTERY_SENSE_DIVIDER
+  const int pinMv = board_adc_mv();  // Calibrated millivolts on the divider tap.
+  if (pinMv < 0 || (uint32_t)pinMv > BATTERY_PIN_MAX_MV) return false;
+  *mv = vehicle_divider_pack_mv((uint32_t)pinMv);
+#else
+  // WOKWI POT ONLY: raw 0..4095 => simulated pack 0..12.6 V.
+  // VCC = 3V3, GND = GND. Never connect a real 3S pack to GPIO34 in this mode.
+  const int raw = board_adc_raw();
+  if (raw < 0 || raw > 4095) return false;
+  *mv = (uint32_t)raw * 12600U / 4095U;
+#endif
+  return true;
+}
+
+// Periodic samples (>= BATTERY_SAMPLE_MS apart) feed the moving average. A forced
+// read only refreshes the instantaneous value, so command floods cannot dominate it.
 void sampleBattery(bool force) {
   const uint32_t now = board_millis();
-  if (force || (uint32_t)(now - lastBatterySampleMs) >= BATTERY_SAMPLE_MS) {
-    lastBatterySampleMs = now;
-    // WOKWI POT ONLY: raw 0..4095 => simulated pack 0..12.6 V.
-    // VCC = 3V3, GND = GND. Never connect a real 3S pack to GPIO34.
-    // Real hardware needs a divider, calibrated ADC and another conversion.
-    int raw = board_adc_raw();
-    adcOk = raw >= 0 && raw <= 4095;
-    batteryMv = adcOk ? (uint32_t)raw * 12600U / 4095U : 0;
+  const bool periodic = batteryCount == 0 ||
+      (uint32_t)(now - lastBatterySampleMs) >= BATTERY_SAMPLE_MS;
+  if (!force && !periodic) return;
+  uint32_t mv = 0;
+  adcOk = readBatteryInstant(&mv);
+  if (!adcOk) { resetBatteryFilter(); return; }  // Re-prime after the ADC recovers.
+  batteryInstMv = mv;
+  if (!periodic) return;
+  lastBatterySampleMs = now;
+  if (batteryCount == BATTERY_FILTER_SAMPLES) batterySum -= batteryRing[batteryHead];
+  else ++batteryCount;
+  batteryRing[batteryHead] = mv;
+  batterySum += mv;
+  batteryHead = (batteryHead + 1U) % BATTERY_FILTER_SAMPLES;
+  batteryMv = batterySum / batteryCount;
+  // While RUNNING, a sag below the (lower) under-load limit must persist before STOP.
+  if (state == RUNNING && batteryMv < LOW_BATTERY_RUN_MV) {
+    if (!lowTiming) { lowTiming = true; lowSinceMs = now; }
+    else if ((uint32_t)(now - lowSinceMs) >= LOW_BATTERY_DEBOUNCE_MS) lowRunTripped = true;
+  } else {
+    lowTiming = lowRunTripped = false;
   }
 }
 
@@ -111,7 +152,11 @@ const char* activeInterlock(void) {
   if (board_estop_pressed()) return "E_STOP";
   if (!outputsReady) return "HARDWARE_FAULT";
   if (!adcOk) return "ADC_READ_FAILED";
-  if (batteryMv < LOW_BATTERY_MV) return "LOW_BATTERY";
+  if (state == RUNNING) {
+    if (lowRunTripped) return "LOW_BATTERY";
+  } else if ((batteryMv < batteryInstMv ? batteryMv : batteryInstMv) < LOW_BATTERY_MV) {
+    return "LOW_BATTERY";  // ARM/RUN gate at rest uses the lower of average and latest.
+  }
   return NULL;
 }
 
@@ -188,7 +233,8 @@ void processCommand(char* line) {
   }
   if (strcmp(line, "BAT") == 0 && argument == NULL) {
     acceptedCommand();
-    reply("BAT=%.3f V SIM | %s | LAST_STOP=%s\n", batteryMv / 1000.0, stateName(), stopReason);
+    reply("BAT=%.3f V%s | %s | LAST_STOP=%s\n", batteryMv / 1000.0,
+          BATTERY_SENSE_DIVIDER ? "" : " SIM", stateName(), stopReason);
     return;
   }
   if (strcmp(line, "PING") == 0 && argument == NULL) {
@@ -290,7 +336,8 @@ void serviceSerial(void) {
 void vehicle_init(void) {
   state = STOPPED;
   stopReason = "BOOT";
-  lastValidCommandMs = lastBatterySampleMs = batteryMv = 0;
+  lastValidCommandMs = lastBatterySampleMs = 0;
+  resetBatteryFilter();
   serialLength = 0;
   discardLine = discardPendingRx = false;
   owner = currentSource = currentSequence = lastSequence = stopCount = 0;

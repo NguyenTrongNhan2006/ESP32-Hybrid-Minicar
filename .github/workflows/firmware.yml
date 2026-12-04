@@ -18,6 +18,8 @@ jobs:
           .build/firmware_test
           gcc -std=c11 -Wall -Wextra -Werror -pedantic -Ifirmware/esp-idf/main tests/controller_test.c -o .build/controller_test
           .build/controller_test
+          gcc -std=c11 -Wall -Wextra -Werror -pedantic -DBATTERY_SENSE_DIVIDER=1 -Ifirmware/esp-idf/main tests/battery_divider_test.c -o .build/battery_divider_test
+          .build/battery_divider_test
           node tests/check_wiring.mjs
           node tests/phone_ui_test.mjs
       - uses: arduino/setup-arduino-cli@v2

@@ -33,7 +33,19 @@ _Static_assert(PIN_BATTERY == 34, "board.c reads ADC1 channel 6, which is GPIO34
 #define HIGH 1
 #define TIMEOUT_MS 500U // Bench setting requested by user; Wokwi remains 5000 ms.
 #define BATTERY_SAMPLE_MS 20U
-#define LOW_BATTERY_MV 10200U
+// Battery sensing. 0 (default) = bench potentiometer on GPIO34 (raw 0..4095 maps to
+// 0..12.6 V); NEVER connect a real pack. 1 = real 3S pack through the resistor divider
+// below into GPIO34, read as calibrated millivolts (adc_cali).
+#ifndef BATTERY_SENSE_DIVIDER
+#define BATTERY_SENSE_DIVIDER 0
+#endif
+#define BATTERY_DIVIDER_TOP_OHM 100000U    // pack+ to GPIO34
+#define BATTERY_DIVIDER_BOTTOM_OHM 22000U  // GPIO34 to GND (12.6 V -> 2.27 V)
+#define BATTERY_PIN_MAX_MV 3100U           // ADC 12 dB range; above it the reading is invalid
+#define BATTERY_FILTER_SAMPLES 16U         // moving average: 16 x 20 ms = 320 ms
+#define LOW_BATTERY_MV 10200U              // ARM/RUN gate at rest (3.4 V/cell)
+#define LOW_BATTERY_RUN_MV 9600U           // while RUNNING under load (3.2 V/cell)
+#define LOW_BATTERY_DEBOUNCE_MS 500U       // RUNNING must stay below the run limit this long
 #define ESC_STOP_US 1000
 #define ESC_MAX_TEST_US 1600
 // Test markers only: not verified real RCEXL ON/OFF pulse widths.
@@ -55,6 +67,11 @@ _Static_assert(PIN_BATTERY == 34, "board.c reads ADC1 channel 6, which is GPIO34
 #define ESC_SLEW_UP_US_PER_MS 3U  // 1000 -> 1600 us in 200 ms
 #define SLEW_MAX_DT_MS 50U        // Cap one step after a stalled loop.
 
+// Pack millivolts from the calibrated voltage on the divider tap (rounded).
+static inline uint32_t vehicle_divider_pack_mv(uint32_t pin_mv) {
+    return (pin_mv * (BATTERY_DIVIDER_TOP_OHM + BATTERY_DIVIDER_BOTTOM_OHM) +
+            BATTERY_DIVIDER_BOTTOM_OHM / 2U) / BATTERY_DIVIDER_BOTTOM_OHM;
+}
 static inline uint32_t vehicle_pulse_duty(unsigned pulse_us) {
     return (pulse_us * (1U << PWM_RESOLUTION_BITS) + PWM_PERIOD_US / 2U) / PWM_PERIOD_US;
 }

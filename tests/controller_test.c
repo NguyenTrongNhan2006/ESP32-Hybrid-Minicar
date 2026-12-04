@@ -78,9 +78,31 @@ int main(void) {
     reset(); estop_edge=true; CHECK(!vehicle_execute("ARM",11,1)); safe();
     CHECK(vehicle_execute("ARM",11,2)); // A fresh operator request after release.
     CHECK(vehicle_execute("RUN",11,3)); estop_edge=true; poll(); safe();
-    reset(); run_serial(); adc_raw=3314; now_ms+=20; poll(); safe();
-    CHECK(strcmp(stopReason,"LOW_BATTERY")==0); send("ARM\nRUN\n"); safe();
-    adc_raw=4095; now_ms+=20; poll(); safe(); run_serial();
+    // RUNNING: a sag below the 9.6 V under-load limit must last the debounce window.
+    reset(); run_serial(); adc_raw=3000; { const uint32_t t0=now_ms; bool stopped=false;
+        for(unsigned i=0;i<300 && !stopped;++i) {
+            now_ms+=20; poll(); if(i%10==9) CHECK(vehicle_execute("PING",0,0));
+            stopped=state==STOPPED;
+            if(!stopped) CHECK(now_ms-t0<LOW_BATTERY_DEBOUNCE_MS+BATTERY_FILTER_SAMPLES*BATTERY_SAMPLE_MS+200);
+        }
+        CHECK(stopped && now_ms-t0>=LOW_BATTERY_DEBOUNCE_MS); }
+    safe(); CHECK(strcmp(stopReason,"LOW_BATTERY")==0); send("ARM\nRUN\n"); safe();
+    adc_raw=4095; for(unsigned i=0;i<40;++i) { now_ms+=20; poll(); } safe(); run_serial();
+    // Load sag to ~10.0 V (above 9.6 V) and a short dip never stop the vehicle.
+    reset(); run_serial(); adc_raw=3250;
+    for(unsigned i=0;i<100;++i) { now_ms+=20; poll(); if(i%10==9) CHECK(vehicle_execute("PING",0,0)); }
+    CHECK(state==RUNNING && batteryMv==10000);
+    adc_raw=3000; for(unsigned i=0;i<15;++i) { now_ms+=20; poll(); if(i==9) CHECK(vehicle_execute("PING",0,0)); }   // 300 ms dip
+    adc_raw=4095; for(unsigned i=0;i<60;++i) { now_ms+=20; poll(); if(i%10==9) CHECK(vehicle_execute("PING",0,0)); }
+    CHECK(state==RUNNING);
+    // At rest the ARM gate is 10.2 V: raw 3314 (10.197 V) is rejected, 3315 accepted.
+    reset(); adc_raw=3314; vehicle_init(); send("ARM\n"); CHECK(state==STOPPED);
+    reset(); adc_raw=3315; vehicle_init(); send("ARM\n"); CHECK(state==ARMED);
+    // Moving average: one wild sample moves it by 1/16 only; command floods do not dominate it.
+    reset(); adc_raw=4095; for(unsigned i=0;i<20;++i) { now_ms+=20; poll(); }
+    adc_raw=0; now_ms+=20; poll(); CHECK(batteryMv==12600U*15U/16U);
+    { const uint32_t before=batteryMv; for(unsigned i=0;i<50;++i) CHECK(vehicle_execute("BAT",0,0));
+      CHECK(batteryMv==before); }
     reset(); adc_raw=3315; vehicle_init(); run_serial(); CHECK(batteryMv==10200);
     reset(); send("ARM\n"); adc_raw=0; send("RUN\n"); safe();
     reset(); run_serial(); adc_raw=-1; now_ms+=20; poll(); safe(); CHECK(strcmp(stopReason,"ADC_READ_FAILED")==0);
