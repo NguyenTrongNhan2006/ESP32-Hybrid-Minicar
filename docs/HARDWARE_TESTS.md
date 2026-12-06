@@ -14,6 +14,7 @@ Timeout logic 500 ms còn cộng chờ task, chu kỳ PWM 20 ms và đáp ứng 
 | E-Stop ngắn | Bộ phát thử mức 3.3 V đúng giới hạn | Ghi xung ngắn nhất bắt được và trễ dừng |
 | Đứt dây E-Stop | Chỉ thử bàn không công suất | Ghi hạn chế nút NO/pull-up: không bảo đảm phát hiện |
 | BAT SIM | Qua ngưỡng 10.2 V ở nghỉ; ở RUNNING hạ xuống 9.6 V | Nghỉ: không ARM khi thấp. RUNNING: dừng sau 500 ms dưới 9.6 V; hồi cao không tự chạy |
+| Cài đặt sân | `SET ESCMAX 1800` khi STOPPED rồi chạy; thử `SET` khi RUNNING; bấm EN | Xung ESC tối đa đổi theo; `SET` khi RUNNING bị REJECT; sau reset `CFG` về 1700 µs |
 | ESC 2 chiều | Trước khi gắn motor: hiệu chuẩn neutral/điểm cuối ESC theo manual, rồi analyzer GPIO23 qua boot, STOP, timeout, E-Stop | GPIO23 luôn 1500 µs khi không RUNNING, không bao giờ dưới 1500 µs; motor không quay lùi/phanh khi STOP |
 | Relay GPIO21 | LED hoặc analyzer trên GPIO21: ARM, RUN, STOP, timeout, E-Stop, reset (EN) | HIGH chỉ khi RUNNING; LOW ở mọi trạng thái khác, kể cả lúc boot |
 | Slew | Analyzer GPIO18/19/23: kéo thanh lái/ga/ESC từ đầu này sang đầu kia | Xung đổi dần (lái/ga 4 µs/ms, ESC tăng 1 µs/ms); STOP nhảy ngay về đích dừng |

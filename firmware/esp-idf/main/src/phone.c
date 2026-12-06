@@ -109,15 +109,17 @@ static esp_err_t status_handler(httpd_req_t* req) {
     portENTER_CRITICAL(&status_lock);
     status = snapshot; session = ack_session; sequence = ack_sequence; accepted = ack_accepted;
     portEXIT_CRITICAL(&status_lock);
-    char message[260], json[620];
+    char message[260], json[760];
     json_escape(status.reply, message, sizeof(message));
     snprintf(json, sizeof(json),
         "{\"state\":\"%s\",\"battery_mv\":%" PRIu32 ",\"battery_real\":%d,\"owner\":%" PRIu32
         ",\"epoch\":%" PRIu32 ",\"steer\":%d,\"gas\":%d,\"esc\":%d,\"last_stop\":\"%s\","
+        "\"esc_max\":%d,\"esc_slew\":%u,\"steer_slew\":%u,\"gas_slew\":%u,"
         "\"ack_session\":%" PRIu32 ",\"ack_seq\":%" PRIu32 ",\"accepted\":%s,\"message\":\"%s\"}",
         status.state == RUNNING ? "RUNNING" : status.state == ARMED ? "ARMED" : "STOPPED",
         status.battery_mv, BATTERY_SENSE_DIVIDER ? 1 : 0, status.owner, status.stop_count, status.steer_deg, status.gas_percent,
-        status.esc_percent, status.last_stop, session, sequence, accepted ? "true" : "false", message);
+        status.esc_percent, status.last_stop, status.esc_max_us, status.esc_slew,
+        status.steer_slew, status.gas_slew, session, sequence, accepted ? "true" : "false", message);
     httpd_resp_set_type(req, "application/json");
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
     return httpd_resp_sendstr(req, json);

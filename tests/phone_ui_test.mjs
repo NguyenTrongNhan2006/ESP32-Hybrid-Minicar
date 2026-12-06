@@ -62,4 +62,17 @@ vm.runInContext('held=true;send("ESC 100");stop();',context);await flush();
 assert.equal(requests.at(-1).body,'STOP');assert(!requests.some(x=>x.body==='ESC 100'));
 assert(requests.every(x=>x.headers['X-Control-Session']==='12345' && x.headers['X-Control-Epoch']!==undefined));
 assert.equal(element('steer').disabled,true);assert.equal(element('gasZero').disabled,true);   // locked again after STOP
-console.log('PASS phone UI: status-only polling, ARM/hold RUN, heartbeat, sliders, steer spring-back, zero buttons, release/background STOP, stale UI queue and frame headers');
+// Field tuning panel: fills from status, sends only changed SET lines while STOPPED, locked otherwise.
+Object.assign(server,{state:'STOPPED',esc_max:1700,esc_slew:1,steer_slew:4,gas_slew:4});
+await timer(150)();await flush();
+assert.equal(String(element('cfgEscMax').value),'1700');assert.equal(element('cfgApply').disabled,false);
+element('cfgEscMax').value='1800';element('cfgEscMax').oninput();
+assert.match(element('cfgInfo').textContent,/60% ga tiến/);
+element('cfgApply').onclick();await flush();await flush();
+assert.equal(requests.at(-1).body,'SET ESCMAX 1800');assert(!requests.some(x=>x.body==='SET ESCSLEW 1'));
+element('cfgEscSlew').value='0';element('cfgEscSlew').oninput();const before=requests.length;element('cfgApply').onclick();await flush();
+assert.equal(requests.length,before);assert.match(element('message').textContent,/ESCSLEW/);
+element('cfgDefault').onclick();await flush();await flush();assert.equal(requests.at(-1).body,'SET DEFAULT');
+server.state='RUNNING';await timer(150)();await flush();
+assert.equal(element('cfgApply').disabled,true);
+console.log('PASS phone UI: status-only polling, ARM/hold RUN, heartbeat, sliders, steer spring-back, zero buttons, release/background STOP, stale UI queue and frame headers, field-tuning panel');

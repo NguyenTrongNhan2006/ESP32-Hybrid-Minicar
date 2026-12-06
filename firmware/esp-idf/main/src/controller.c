@@ -26,6 +26,9 @@ static int steerTarget = 90, gasTarget, escTarget;
 // Pulse widths in microseconds: applied (on the pin) vs goal (last command).
 static int steerUs, gasUs, escUs, steerGoalUs, gasGoalUs, escGoalUs;
 static uint32_t lastSlewMs;
+// Field-tuned limits: changed only by SET while STOPPED, reset by vehicle_init().
+static int escMaxUs = ESC_MAX_TEST_US;
+static unsigned escSlew = ESC_SLEW_UP_US_PER_MS, steerSlew = STEER_SLEW_US_PER_MS, gasSlew = GAS_SLEW_US_PER_MS;
 // Battery filter: ring of periodic samples plus the latest instantaneous reading.
 static uint32_t batteryRing[BATTERY_FILTER_SAMPLES], batterySum, batteryInstMv, lowSinceMs;
 static unsigned batteryCount, batteryHead;
@@ -147,14 +150,14 @@ static void slewTick(void) {
   lastSlewMs = now;
   if (state != RUNNING) return;
   if (dt > SLEW_MAX_DT_MS) dt = SLEW_MAX_DT_MS;
-  const int steerStep = (int)(STEER_SLEW_US_PER_MS * dt);
-  const int gasStep = (int)(GAS_SLEW_US_PER_MS * dt);
-  const int escUpStep = (int)(ESC_SLEW_UP_US_PER_MS * dt);
+  const int steerStep = (int)(steerSlew * dt);
+  const int gasStep = (int)(gasSlew * dt);
+  const int escUpStep = (int)(escSlew * dt);
   int next = vehicle_slew_step(steerUs, steerGoalUs, steerStep, steerStep);
   if (next != steerUs) { steerUs = next; board_pulse(PIN_STEER, (unsigned)next); }
   next = vehicle_slew_step(gasUs, gasGoalUs, gasStep, gasStep);
   if (next != gasUs) { gasUs = next; board_pulse(PIN_GAS, (unsigned)next); }
-  next = vehicle_slew_step(escUs, escGoalUs, escUpStep, ESC_MAX_TEST_US);
+  next = vehicle_slew_step(escUs, escGoalUs, escUpStep, ESC_MAX_LIMIT_US);
   if (next != escUs) { escUs = next; board_pulse(PIN_ESC, (unsigned)next); }
 }
 
@@ -207,18 +210,69 @@ static void acceptedCommand(void) {
   if (state == RUNNING) lastValidCommandMs = board_millis();
 }
 
-static bool parseNumber(const char* text, int minimum, int maximum, int* value) {
+static bool parseNumberN(const char* text, int minimum, int maximum, unsigned maxDigits, int* value) {
   if (text == NULL || *text == '\0') return false;
   int result = 0;
   unsigned digits = 0;
   for (const char* p = text; *p; ++p) {
-    if (*p < '0' || *p > '9' || ++digits > 3) return false;
+    if (*p < '0' || *p > '9' || ++digits > maxDigits) return false;
     result = result * 10 + (*p - '0');
     if (result > maximum) return false;
   }
   if (result < minimum) return false;
   *value = result;
   return true;
+}
+static bool parseNumber(const char* text, int minimum, int maximum, int* value) {
+  return parseNumberN(text, minimum, maximum, 3, value);
+}
+
+static void replyConfig(void) {
+  reply("CFG ESCMAX=%d (%d%% fwd) ESCSLEW=%u STEERSLEW=%u GASSLEW=%u\n", escMaxUs,
+        (escMaxUs - ESC_STOP_US) * 100 / (ESC_MAX_LIMIT_US - ESC_STOP_US), escSlew, steerSlew, gasSlew);
+}
+
+static void defaultConfig(void) {
+  escMaxUs = ESC_MAX_TEST_US;
+  escSlew = ESC_SLEW_UP_US_PER_MS; steerSlew = STEER_SLEW_US_PER_MS; gasSlew = GAS_SLEW_US_PER_MS;
+}
+
+// SET <key> <value> | SET DEFAULT. Only while STOPPED, so a limit never changes
+// under a moving vehicle; values are bounded by vehicle_config.h ceilings.
+static void processSet(char* argument) {
+  char* value = argument ? strpbrk(argument, " \t") : NULL;
+  if (value) {
+    *value++ = '\0';
+    while (*value == ' ' || *value == '\t') ++value;
+  }
+  if (state != STOPPED) {
+    reply("REJECT: SET requires STOPPED\n");
+    return;
+  }
+  int n = 0;
+  bool ok = false;
+  if (argument && strcmp(argument, "DEFAULT") == 0 && (value == NULL || *value == '\0')) {
+    defaultConfig(); ok = true;
+  } else if (argument && strcmp(argument, "ESCMAX") == 0) {
+    ok = parseNumberN(value, ESC_MAX_MIN_US, ESC_MAX_LIMIT_US, 4, &n);
+    if (ok) escMaxUs = n;
+  } else if (argument && strcmp(argument, "ESCSLEW") == 0) {
+    ok = parseNumber(value, 1, (int)ESC_SLEW_SET_MAX, &n);
+    if (ok) escSlew = (unsigned)n;
+  } else if (argument && strcmp(argument, "STEERSLEW") == 0) {
+    ok = parseNumber(value, 1, (int)SERVO_SLEW_SET_MAX, &n);
+    if (ok) steerSlew = (unsigned)n;
+  } else if (argument && strcmp(argument, "GASSLEW") == 0) {
+    ok = parseNumber(value, 1, (int)SERVO_SLEW_SET_MAX, &n);
+    if (ok) gasSlew = (unsigned)n;
+  }
+  if (!ok) {
+    reply("REJECT: SET ESCMAX %d..%d|ESCSLEW 1..%u|STEERSLEW 1..%u|GASSLEW 1..%u|DEFAULT\n",
+          ESC_MAX_MIN_US, ESC_MAX_LIMIT_US, ESC_SLEW_SET_MAX, SERVO_SLEW_SET_MAX, SERVO_SLEW_SET_MAX);
+    return;
+  }
+  acceptedCommand();
+  replyConfig();
 }
 
 static void processCommand(char* line) {
@@ -299,6 +353,16 @@ static void processCommand(char* line) {
     return;
   }
 
+  if (strcmp(line, "CFG") == 0 && argument == NULL) {
+    acceptedCommand();
+    replyConfig();
+    return;
+  }
+  if (strcmp(line, "SET") == 0) {
+    processSet(argument);
+    return;
+  }
+
   const bool steer = strcmp(line, "STEER") == 0;
   const bool gas = strcmp(line, "GAS") == 0;
   const bool esc = strcmp(line, "ESC") == 0;
@@ -315,7 +379,7 @@ static void processCommand(char* line) {
     // Commands set goals; slewTick() moves the pins at the configured rate.
     if (steer) { steerTarget = value; steerGoalUs = (int)vehicle_angle_us((unsigned)value); }
     if (gas) { gasTarget = value; gasGoalUs = (int)vehicle_angle_us((unsigned)(value * GAS_MAX_TEST_DEG / 100)); }
-    if (esc) { escTarget = value; escGoalUs = ESC_STOP_US + value * (ESC_MAX_TEST_US - ESC_STOP_US) / 100; }
+    if (esc) { escTarget = value; escGoalUs = ESC_STOP_US + value * (escMaxUs - ESC_STOP_US) / 100; }
     acceptedCommand();
     reply("OK %s %d\n", line, value);
     return;
@@ -382,6 +446,7 @@ void vehicle_init(void) {
   outputsReady = board_is_ready();
   adcOk = false;
   lastSlewMs = board_millis();
+  defaultConfig();
   safeOutputs();
   sampleBattery(true);
   reply("READY: ESP-IDF C | STOPPED | BAT + RCEXL PWM TEST ONLY\n");
@@ -416,7 +481,8 @@ vehicle_status_t vehicle_status(void) {
   vehicle_status_t status = {
     .state = state, .battery_mv = batteryMv, .owner = owner, .stop_count = stopCount,
     .steer_deg = steerTarget, .gas_percent = gasTarget, .esc_percent = escTarget,
-    .last_stop = stopReason
+    .last_stop = stopReason, .esc_max_us = escMaxUs,
+    .esc_slew = escSlew, .steer_slew = steerSlew, .gas_slew = gasSlew
   };
   memcpy(status.reply, lastReply, sizeof(status.reply));
   return status;

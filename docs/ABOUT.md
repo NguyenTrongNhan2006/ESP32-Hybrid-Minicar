@@ -23,7 +23,7 @@ ESP-IDF khởi động scheduler và gọi `app_main` trong main task; `app_main
 
 ## Đã kiểm tra trên máy
 
-- C native: **8082 phép kiểm tra** controller (gồm vòng lặp dữ liệu/PWM), 14 kiểm tra chế độ cầu chia pin thật, 19 kiểm tra bộ đếm reset và median. Đây là phép kiểm tra, không phải số tình huống phần cứng.
+- C native: **8159 phép kiểm tra** controller (gồm vòng lặp dữ liệu/PWM), 14 kiểm tra chế độ cầu chia pin thật, 19 kiểm tra bộ đếm reset và median. Đây là phép kiểm tra, không phải số tình huống phần cứng.
 - Arduino/Wokwi: **453 assertions** trên sketch thật với GPIO/ADC/Servo/Serial giả lập.
 - Logic JavaScript giao diện và đối chiếu GPIO hai firmware.
 - ESP-IDF 6.0.2 build ESP32; Arduino ESP32 build CI. Xem kết quả từng commit ở GitHub Actions.

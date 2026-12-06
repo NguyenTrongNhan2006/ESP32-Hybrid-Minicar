@@ -80,5 +80,16 @@ _Static_assert(PIN_BATTERY == 34, "board.c reads ADC1 channel 6, which is GPIO34
 #define GAS_SLEW_US_PER_MS 4U
 #define ESC_SLEW_UP_US_PER_MS 1U  // 1500 -> 1700 us in 200 ms
 #define SLEW_MAX_DT_MS 50U        // Cap one step after a stalled loop.
+// Field tuning ("SET ..." while STOPPED, RAM only: every reboot restores the
+// conservative defaults above). Ceilings bound what a typo or a phone can set.
+#define ESC_MAX_LIMIT_US 2000      // Full forward of a bidirectional ESC.
+#define ESC_MAX_MIN_US (ESC_STOP_US + 50)
+#define ESC_SLEW_SET_MAX 20U       // us per ms
+#define SERVO_SLEW_SET_MAX 40U     // us per ms (steer / gas)
 _Static_assert(ESC_STOP_US >= 1500 && ESC_MAX_TEST_US > ESC_STOP_US && ESC_MAX_TEST_US <= 2000,
                "ESC must stop at neutral and only command forward");
+_Static_assert(ESC_MAX_LIMIT_US <= 2000 && ESC_MAX_TEST_US >= ESC_MAX_MIN_US && ESC_MAX_TEST_US <= ESC_MAX_LIMIT_US,
+               "ESC field-tuning bounds");
+_Static_assert(ESC_SLEW_UP_US_PER_MS >= 1U && ESC_SLEW_UP_US_PER_MS <= ESC_SLEW_SET_MAX &&
+               STEER_SLEW_US_PER_MS <= SERVO_SLEW_SET_MAX && GAS_SLEW_US_PER_MS <= SERVO_SLEW_SET_MAX,
+               "default slew rates must be settable values");

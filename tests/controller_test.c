@@ -207,6 +207,40 @@ int main(void) {
     send("STOP\n"); safe();
     puts("PASS C slew limiter: rate bound, instant decel, instant STOP, stall cap, ESC never below neutral");
 
+    // Field tuning: SET only while STOPPED, bounded, RAM only (vehicle_init restores defaults).
+    reset();
+    CHECK(vehicle_execute("CFG",0,0) && strstr(lastReply,"ESCMAX=1700") && strstr(lastReply,"ESCSLEW=1"));
+    CHECK(vehicle_execute("SET ESCMAX 1800",0,0) && escMaxUs==1800 && strstr(lastReply,"CFG ESCMAX=1800 (60% fwd)"));
+    const char* badSet[]={"SET","SET ESCMAX","SET ESCMAX 1549","SET ESCMAX 2001","SET ESCMAX 18000","SET ESCMAX 1x00",
+      "SET ESCSLEW 0","SET ESCSLEW 21","SET STEERSLEW 41","SET GASSLEW 0","SET FOO 1","SET DEFAULT 1"};
+    for (size_t i=0;i<sizeof badSet/sizeof *badSet;++i) {
+        CHECK(!vehicle_execute(badSet[i],0,0)); CHECK(escMaxUs==1800 && escSlew==ESC_SLEW_UP_US_PER_MS);
+        CHECK(strncmp(lastReply,"REJECT: SET",11)==0);
+    }
+    CHECK(vehicle_execute("set escslew 5",0,0) && escSlew==5);
+    CHECK(vehicle_execute("SET STEERSLEW 10",0,0) && vehicle_execute("SET GASSLEW 8",0,0));
+    run_serial(); settle();
+    CHECK(!vehicle_execute("SET ESCMAX 2000",0,0) && escMaxUs==1800 && strstr(lastReply,"requires STOPPED"));
+    CHECK(!vehicle_execute("SET DEFAULT",0,0) && escSlew==5);
+    {
+        CHECK(vehicle_execute("ESC 100",0,0)); const uint32_t s0=now_ms;
+        for(unsigned i=0;i<10;++i) poll();
+        CHECK(pulses[23]==ESC_STOP_US+5*(int)(lastSlewMs-s0) && pulses[23]>ESC_STOP_US);   // tuned 5 us/ms
+        settle(); CHECK(pulses[23]==1800);                                             // tuned ceiling
+        CHECK(vehicle_execute("ESC 50",0,0)); poll(); poll(); CHECK(pulses[23]==1650);   // decel is immediate
+        CHECK(vehicle_execute("STEER 135",0,0)); const uint32_t s1=lastSlewMs;
+        for(unsigned i=0;i<5;++i) poll();
+        CHECK(pulses[18]==1500+10*(int)(lastSlewMs-s1));                              // tuned steer slew
+    }
+    send("STOP\n"); safe();
+    vehicle_status_t st=vehicle_status(); CHECK(st.esc_max_us==1800 && st.esc_slew==5 && st.steer_slew==10 && st.gas_slew==8);
+    CHECK(vehicle_execute("SET DEFAULT",0,0) && escMaxUs==ESC_MAX_TEST_US && escSlew==ESC_SLEW_UP_US_PER_MS &&
+          steerSlew==STEER_SLEW_US_PER_MS && gasSlew==GAS_SLEW_US_PER_MS);
+    CHECK(vehicle_execute("SET ESCMAX 2000",0,0)); reset(); CHECK(escMaxUs==ESC_MAX_TEST_US);       // reboot = defaults
+    CHECK(vehicle_execute("SET ESCMAX 2000",0,0) && vehicle_execute("SET ESCSLEW 20",0,0)); run_serial(); settle(); CHECK(vehicle_execute("ESC 100",0,0)); settle();
+    CHECK(pulses[23]==2000); send("STOP\n"); safe(); CHECK(pulses[23]==ESC_STOP_US);   // full forward reachable, STOP still neutral
+    puts("PASS C field tuning: SET/CFG bounds, STOPPED-only, applied to mapping and slew, RAM-only defaults");
+
     CHECK(vehicle_angle_us(0)==500 && vehicle_angle_us(90)==1500 && vehicle_angle_us(135)==2000);
     CHECK(vehicle_pulse_duty(1000)==3277 && vehicle_pulse_duty(1500)==4915 && vehicle_pulse_duty(1600)==5243);
     for(unsigned us=500;us<=2500;++us) {

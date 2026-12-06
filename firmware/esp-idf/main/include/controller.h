@@ -13,6 +13,8 @@ typedef struct {
     uint32_t battery_mv, owner, stop_count;
     int steer_deg, gas_percent, esc_percent;
     const char* last_stop;
+    int esc_max_us;                         // Field-tuned limits (RAM only).
+    unsigned esc_slew, steer_slew, gas_slew;
     char reply[128];
 } vehicle_status_t;
 vehicle_status_t vehicle_status(void);

@@ -15,6 +15,10 @@ Khi giữ RUN và còn trạng thái mới, UI gửi PING mỗi **100 ms**. GET 
 
 Bố cục ngang (xoay điện thoại): cột trái là thanh lái, cột giữa là trạng thái, ARM, GIỮ ĐỂ RUN và STOP, cột phải là ga xăng và ESC. Thanh lái tự về 90° khi thả tay; nút `0` đưa ga/ESC về 0. Màu trạng thái: STOPPED đỏ, ARMED vàng, RUNNING xanh. Rung và giữ sáng màn hình chỉ chạy khi trình duyệt hỗ trợ (trang HTTP thường không được dùng Wake Lock), nên hãy đặt thời gian chờ tắt màn hình dài: màn hình tắt là mất điều khiển và board dừng. Tên Wi-Fi mang 4 ký tự cuối MAC để phân biệt nhiều board; kênh đổi bằng `PHONE_WIFI_CHANNEL` trong `phone.c`.
 
+## Cài đặt sân
+
+Mục "Cài đặt sân" (bấm để mở) chỉnh 4 giá trị khi xe đang STOPPED: ESC tối đa 1550–2000 µs (1500 là neutral, 2000 là hết ga tiến), tốc độ tăng ESC 1–20 µs/ms, slew lái và ga 1–40 µs/ms. Nút "Áp dụng" chỉ gửi các giá trị đã đổi (lệnh `SET ...`), "Mặc định" gửi `SET DEFAULT`. Giá trị chỉ nằm trong RAM: khởi động lại board là quay về mặc định an toàn (1700 µs, khoảng 40% ga tiến). Tăng dần ESC tối đa, đo dòng bằng watt meter và nhiệt motor sau mỗi lần.
+
 ## Giao thức
 
 `POST /api/command`, body ASCII như `ARM`, `ESC 20`, tối đa 47 ký tự. Headers:

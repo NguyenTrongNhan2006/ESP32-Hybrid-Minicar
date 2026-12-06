@@ -25,6 +25,9 @@ input[type=range]::-moz-range-track{height:14px;border-radius:7px;background:#3a
 input[type=range]::-moz-range-thumb{width:44px;height:44px;border-radius:50%;background:#65d6bd;border:3px solid #102825}
 input[type=range]:disabled::-webkit-slider-thumb{background:#5a6b7a}input[type=range]:disabled::-moz-range-thumb{background:#5a6b7a}
 #message{min-height:38px;font-size:14px;overflow-wrap:anywhere}.small{font-size:12.5px}#connection{color:#edbf64;margin:6px 0}a{color:#65d6bd}
+.tune summary{font-weight:800;cursor:pointer;min-height:44px;line-height:44px}.tune .grid{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px}
+.tune input[type=number]{width:100%;font:700 18px system-ui;padding:10px;border-radius:10px;border:1px solid #314456;background:#101b26;color:#edf5fb}
+.tune .grid label{margin:4px 0}.tune .buttons{grid-template-columns:1fr 1fr}#cfgApply{background:#62d9bf;color:#102825}#cfgDefault{background:#314456;color:#edf5fb}
 .rotate{display:none;text-align:center;color:#edbf64;font-size:14px}
 @media (orientation:portrait) and (max-width:700px){.rotate{display:block}}
 @media (orientation:landscape) and (max-height:560px){
@@ -52,6 +55,17 @@ input[type=range]:disabled::-webkit-slider-thumb{background:#5a6b7a}input[type=r
 <label>ESC điện <output id="escValue">0%</output><span class="row"><input id="esc" type="range" min="0" max="100" value="0" disabled><button class="zero" id="escZero" disabled>0</button></span></label>
 </div>
 </div>
+<details class="panel tune" id="tune"><summary>Cài đặt sân: giới hạn ESC &amp; slew</summary>
+<p class="small2">Chỉ nhận khi STOPPED. Lưu trong RAM: khởi động lại là về mặc định an toàn.</p>
+<div class="grid">
+<label>ESC tối đa (µs, 1550–2000)<input id="cfgEscMax" type="number" min="1550" max="2000" step="10" inputmode="numeric"></label>
+<label>ESC tăng tốc (µs/ms, 1–20)<input id="cfgEscSlew" type="number" min="1" max="20" step="1" inputmode="numeric"></label>
+<label>Lái slew (µs/ms, 1–40)<input id="cfgSteerSlew" type="number" min="1" max="40" step="1" inputmode="numeric"></label>
+<label>Ga slew (µs/ms, 1–40)<input id="cfgGasSlew" type="number" min="1" max="40" step="1" inputmode="numeric"></label>
+</div>
+<p id="cfgInfo"></p>
+<div class="buttons"><button id="cfgApply" disabled>Áp dụng</button><button id="cfgDefault" disabled>Mặc định</button></div>
+</details>
 <p class="small">GPIO26 là PWM test, không phải xác nhận ON/OFF của RCEXL. BAT: biến trở GPIO34 (nhãn SIM) hoặc cầu chia pin thật. Mất lệnh hợp lệ trong 500 ms → STOPPED; khi phát hiện điện thoại rời Wi‑Fi, firmware cũng yêu cầu dừng. Đặt thời gian chờ tắt màn hình dài khi chơi: màn hình tắt là mất điều khiển.</p>
 </main>
 <script>
@@ -135,10 +149,39 @@ async function refresh() {
     for (const id of sliders) { $(id).disabled = !(held && status.state === 'RUNNING' && status.owner === session); setZero(id); }
     if (!held && status.owner === session && status.state === 'RUNNING') stop();
     if (status.state === 'STOPPED') resetControls();
+    showCfg();
   } catch (error) {
     $('state').className = ''; $('connection').textContent = 'Mất phản hồi — đang yêu cầu STOP'; $('arm').disabled = $('hold').disabled = true; stop();
   } finally { clearTimeout(timer); busy = false; }
 }
+const CFG = [['cfgEscMax','ESCMAX','esc_max',1550,2000],['cfgEscSlew','ESCSLEW','esc_slew',1,20],
+  ['cfgSteerSlew','STEERSLEW','steer_slew',1,40],['cfgGasSlew','GASSLEW','gas_slew',1,40]];
+let cfgDirty = false;
+function cfgInfo() {
+  const max = Number($('cfgEscMax').value), slew = Number($('cfgEscSlew').value);
+  if (max >= 1550 && max <= 2000 && slew >= 1) $('cfgInfo').textContent = 'ESC tối đa ≈ '+Math.round((max-1500)/5)+'% ga tiến · 0→max trong '+Math.round((max-1500)/slew)+' ms';
+}
+for (const [id] of CFG) $(id).oninput = () => { cfgDirty = true; cfgInfo(); };
+function showCfg() {
+  if (!status || typeof status.esc_max !== 'number') return;
+  if (!cfgDirty) { for (const [id,,key] of CFG) $(id).value = status[key]; cfgInfo(); }
+  $('cfgApply').disabled = $('cfgDefault').disabled = status.state !== 'STOPPED';
+}
+async function sendCfg(lines) {
+  if (!status || status.state !== 'STOPPED') { $('message').textContent = 'Cài đặt chỉ nhận khi STOPPED.'; return; }
+  try { for (const line of lines) await transmit(line, status.epoch); cfgDirty = false; }
+  catch (error) { $('message').textContent = 'Không gửi được cài đặt: '+error.message; }
+}
+$('cfgApply').onclick = () => {
+  const lines = [];
+  for (const [id,cmd,key,min,max] of CFG) {
+    const value = Number($(id).value);
+    if (!Number.isInteger(value) || value < min || value > max) { $('message').textContent = cmd+' phải là số nguyên '+min+'–'+max; return; }
+    if (value !== status?.[key]) lines.push('SET '+cmd+' '+value);
+  }
+  if (lines.length) sendCfg(lines); else cfgDirty = false;
+};
+$('cfgDefault').onclick = () => sendCfg(['SET DEFAULT']);
 statusTimer = setInterval(refresh,150); refresh();
 </script>
 </html>
