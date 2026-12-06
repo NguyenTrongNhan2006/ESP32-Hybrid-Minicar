@@ -21,6 +21,7 @@ Mọi mục dưới đây là thay đổi mã/tài liệu đã có test host ho�
 
 ## Cấu trúc repo
 
+- `schematic_and_FSM/wiring/`: thêm `wiring_photo_parts.pdf`/`.jpg` (đấu dây bằng ảnh linh kiện thật, có RCEXL Opto Kill nối tiếp relay vào nguồn CDI, ESC 120A) và `wiring_interactive.html` (bản tương tác offline).
 - `firmware/esp-idf/main/` tách `src/`, `include/`, `web/`.
 - `schematic_and_FSM/`: bốn sơ đồ SVG (sinh bằng `scripts/render-schematics.mjs`) và `wiring/*.pdf`.
 - Thư mục trống `media/` (ảnh/video demo) và `measurement/` (kết quả đo).
