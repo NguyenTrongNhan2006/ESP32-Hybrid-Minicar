@@ -22,6 +22,7 @@ Mọi mục dưới đây là thay đổi mã/tài liệu đã có test host ho�
 ## Cấu trúc repo
 
 - `schematic_and_FSM/wiring/`: thêm `wiring_photo_parts.pdf`/`.jpg` (đấu dây bằng ảnh linh kiện thật, có RCEXL Opto Kill nối tiếp relay vào nguồn CDI, ESC 120A) và `wiring_interactive.html` (bản tương tác offline).
+- `schematic_and_FSM/wiring/`: `wiring_3S_power.pdf`, `wiring_esp32_pins.pdf`, `placement_topdown.pdf` đồng bộ với bản ảnh: bỏ kiểu kill COM lốc máy/NC dây kill và driver NPN rời, thay bằng chuỗi pin đánh lửa → RCEXL Opto Kill (GPIO26) → relay SRD-05VDC COM–NO (GPIO21) → CDI; ESC 120A 2 chiều thay "ESC ≥60–80 A"; bỏ điện trở 330 Ω rời (module LED và hàng S của đế).
 - `firmware/esp-idf/main/` tách `src/`, `include/`, `web/`.
 - `schematic_and_FSM/`: bốn sơ đồ SVG (sinh bằng `scripts/render-schematics.mjs`) và `wiring/*.pdf`.
 - Thư mục trống `media/` (ảnh/video demo) và `measurement/` (kết quả đo).

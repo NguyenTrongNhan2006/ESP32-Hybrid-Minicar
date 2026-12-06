@@ -4,7 +4,7 @@ Bản SVG mở trực tiếp trên GitHub/trình duyệt, không cần Mermaid h
 
 ## Sơ đồ nối dây (PDF)
 
-Xuất từ artifact tương tác, đã chỉnh cho khớp firmware hiện tại (relay kill ở GPIO21, GPIO26 chỉ là PWM test cho logic analyzer).
+Xuất từ artifact tương tác; ba PDF cũ (3S power, chân ESP32, bố trí) đã đồng bộ với bản đấu dây bằng ảnh (tab 6): ESC 120A 2 chiều dừng 1500 µs, relay SRD-05VDC GPIO21 (jumper H, 10 kΩ IN→GND) và RCEXL Opto Kill GPIO26 nối tiếp nguồn CDI qua COM–NO, module LED có điện trở sẵn, servo DROYUKE 20 kg, tín hiệu cắm thẳng hàng S/G của đế 38P.
 
 | File | Nội dung |
 |---|---|
