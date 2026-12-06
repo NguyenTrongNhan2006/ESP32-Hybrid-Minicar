@@ -26,7 +26,7 @@ void send(const std::string& text) {
 void idleOutputs() {
   CHECK(servoGa.angle == 0);
   CHECK(servoLai.angle == 90);
-  CHECK(escSignal.pulse == 1000);
+  CHECK(escSignal.pulse == ESC_STOP_US);
 }
 
 void stopped() {
@@ -53,9 +53,9 @@ int main() {
   send("RUN\n"); CHECK(state == RUNNING); idleOutputs();
   CHECK(rcexlTestSignal.pulse == 1500 && pinValues[33] == HIGH && pinValues[25] == LOW);
   send("STEER 45\nGAS 100\nESC 100\n");
-  CHECK(servoLai.angle == 45 && servoGa.angle == 135 && escSignal.pulse == 1600);
+  CHECK(servoLai.angle == 45 && servoGa.angle == 135 && escSignal.pulse == ESC_MAX_TEST_US);
   send("STEER 135\nGAS 0\nESC 0\n");
-  CHECK(servoLai.angle == 135 && servoGa.angle == 0 && escSignal.pulse == 1000);
+  CHECK(servoLai.angle == 135 && servoGa.angle == 0 && escSignal.pulse == ESC_STOP_US);
   send("STOP\n"); stopped(); send("RUN\n"); stopped();
   std::cout << "PASS boot, FSM, GPIO, output ranges, STOP and re-arm\n";
 
@@ -67,7 +67,7 @@ int main() {
   for (const char* text : invalid) {
     send(std::string(text) + "\n");
     CHECK(state == RUNNING && lastValidCommandMs == timestamp);
-    CHECK(servoGa.angle == 67 && escSignal.pulse == 1300 && servoLai.angle == 110);
+    CHECK(servoGa.angle == 67 && escSignal.pulse == (ESC_STOP_US + ESC_MAX_TEST_US) / 2 && servoLai.angle == 110);
   }
   testNow = timestamp + 5000; loop(); stopped();
   std::cout << "PASS malformed/rejected commands cannot refresh heartbeat\n";
@@ -102,14 +102,14 @@ int main() {
   reset(); send("ARM\n"); testAdc = 0; testNow += 20; loop(); stopped();
   std::cout << "PASS battery threshold, boot/ARM/RUN interlocks and recovery\n";
 
-  reset(); run(); send("ESC 100"); CHECK(escSignal.pulse == 1000);
+  reset(); run(); send("ESC 100"); CHECK(escSignal.pulse == ESC_STOP_US);
   testEstop = LOW; loop(); stopped();
   testEstop = HIGH; send("\nARM\nRUN\n"); CHECK(state == RUNNING);
   send("ESC 100"); testNow = lastValidCommandMs + 5000; loop(); stopped();
   send("\n"); run(); send(std::string(200, 'X') + "ESC 100\n");
-  CHECK(escSignal.pulse == 1000);
-  send(std::string("ESC 100\0", 8) + "\n"); CHECK(escSignal.pulse == 1000);
-  send(" eSc\t50 \r\n"); CHECK(escSignal.pulse == 1300);
+  CHECK(escSignal.pulse == ESC_STOP_US);
+  send(std::string("ESC 100\0", 8) + "\n"); CHECK(escSignal.pulse == ESC_STOP_US);
+  send(" eSc\t50 \r\n"); CHECK(escSignal.pulse == (ESC_STOP_US + ESC_MAX_TEST_US) / 2);
   send("steer 135\rgas 100\n"); CHECK(servoLai.angle == 135 && servoGa.angle == 135);
   std::cout << "PASS partial lines, overflow, NUL, whitespace, case and CR/LF\n";
 

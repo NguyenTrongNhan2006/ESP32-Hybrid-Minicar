@@ -16,14 +16,14 @@ ESP-IDF khởi động scheduler và gọi `app_main` trong main task; `app_main
 | Serial | Parser chặt, 32 byte/lần, log TX không chờ | ASCII không CRC/xác thực; dùng USB thử bàn, chưa là bus chống nhiễu |
 | Điện thoại | Một owner, sequence tăng, epoch đổi khi STOP; loại lệnh nằm queue >100 ms | Cần đo mất gói/độ trễ thực |
 | Pin thấp | Median 3 lần đọc + trung bình trượt 16 mẫu (320 ms). Nghỉ: <10.2 V không cho ARM/RUN. Đang RUNNING: dừng khi trung bình <9.6 V liên tục 500 ms. Chế độ cầu chia 100k/22k + `adc_cali` là tùy chọn | Mặc định vẫn là biến trở mô phỏng; ngưỡng và nội trở pack là ước lượng, chưa đo trên pack thật |
-| Slew | Lái/ga 4 µs/ms, ESC tăng 3 µs/ms; giảm ESC và STOP là tức thì | Giá trị chọn theo ước lượng, chưa hiệu chuẩn trên cơ cấu thật |
+| Slew | Lái/ga 4 µs/ms, ESC tăng 1 µs/ms (1500→1700 µs trong 200 ms); giảm ESC và STOP là tức thì | Giá trị chọn theo ước lượng, chưa hiệu chuẩn trên cơ cấu thật |
 | Relay kill | GPIO21, energize-to-RUN: chỉ hút khi RUNNING, nhả ở mọi trạng thái khác và khi reset/treo (pin high-Z + pulldown) | Mới điều khiển cuộn; chưa kiểm chứng phần cứng, chưa chốt tiếp điểm vào ignition |
 | Chẩn đoán reset | Log lý do reset và bộ đếm brownout/TWDT/panic trong RTC no-init | Chưa kiểm chứng RTC memory giữ được qua brownout thật |
 | RCEXL | Test 1000/1500 µs GPIO26 | Chưa chứng minh ngắt đánh lửa |
 
 ## Đã kiểm tra trên máy
 
-- C native: **7869 phép kiểm tra** controller (gồm vòng lặp dữ liệu/PWM), 14 kiểm tra chế độ cầu chia pin thật, 19 kiểm tra bộ đếm reset và median. Đây là phép kiểm tra, không phải số tình huống phần cứng.
+- C native: **8082 phép kiểm tra** controller (gồm vòng lặp dữ liệu/PWM), 14 kiểm tra chế độ cầu chia pin thật, 19 kiểm tra bộ đếm reset và median. Đây là phép kiểm tra, không phải số tình huống phần cứng.
 - Arduino/Wokwi: **453 assertions** trên sketch thật với GPIO/ADC/Servo/Serial giả lập.
 - Logic JavaScript giao diện và đối chiếu GPIO hai firmware.
 - ESP-IDF 6.0.2 build ESP32; Arduino ESP32 build CI. Xem kết quả từng commit ở GitHub Actions.

@@ -18,8 +18,8 @@ constexpr uint8_t LED_RUNNING = 33;      // yellow
 
 constexpr uint32_t TIMEOUT_MS = 5000;
 constexpr uint32_t BATTERY_SAMPLE_MS = 20;
-constexpr int ESC_STOP_US = 1000;
-constexpr int ESC_MAX_TEST_US = 1600;    // Preserve original test limit.
+constexpr int ESC_STOP_US = 1500;       // Neutral of a bidirectional car ESC.
+constexpr int ESC_MAX_TEST_US = 1700;   // Forward-only bench-test cap.
 constexpr int RCEXL_STOP_TEST_US = 1000;
 constexpr int RCEXL_RUN_TEST_US = 1500;
 // These RCEXL pulse widths are arbitrary simulation markers, NOT verified

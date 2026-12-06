@@ -14,8 +14,9 @@ Timeout logic 500 ms còn cộng chờ task, chu kỳ PWM 20 ms và đáp ứng 
 | E-Stop ngắn | Bộ phát thử mức 3.3 V đúng giới hạn | Ghi xung ngắn nhất bắt được và trễ dừng |
 | Đứt dây E-Stop | Chỉ thử bàn không công suất | Ghi hạn chế nút NO/pull-up: không bảo đảm phát hiện |
 | BAT SIM | Qua ngưỡng 10.2 V ở nghỉ; ở RUNNING hạ xuống 9.6 V | Nghỉ: không ARM khi thấp. RUNNING: dừng sau 500 ms dưới 9.6 V; hồi cao không tự chạy |
+| ESC 2 chiều | Trước khi gắn motor: hiệu chuẩn neutral/điểm cuối ESC theo manual, rồi analyzer GPIO23 qua boot, STOP, timeout, E-Stop | GPIO23 luôn 1500 µs khi không RUNNING, không bao giờ dưới 1500 µs; motor không quay lùi/phanh khi STOP |
 | Relay GPIO21 | LED hoặc analyzer trên GPIO21: ARM, RUN, STOP, timeout, E-Stop, reset (EN) | HIGH chỉ khi RUNNING; LOW ở mọi trạng thái khác, kể cả lúc boot |
-| Slew | Analyzer GPIO18/19/23: kéo thanh lái/ga/ESC từ đầu này sang đầu kia | Xung đổi dần (lái/ga 4 µs/ms, ESC tăng 3 µs/ms); STOP nhảy ngay về đích dừng |
+| Slew | Analyzer GPIO18/19/23: kéo thanh lái/ga/ESC từ đầu này sang đầu kia | Xung đổi dần (lái/ga 4 µs/ms, ESC tăng 1 µs/ms); STOP nhảy ngay về đích dừng |
 | Pin thật | Chỉ khi bật `BATTERY_SENSE_DIVIDER=1`: nguồn lab, so số firmware với đồng hồ vạn năng | Sai lệch ghi lại; sag tải không gây STOP giả ở trên 9.6 V |
 | Reset | Bấm EN, rút cáp, thử brownout có kiểm soát | `RESET_LOG`: EN không tăng bộ đếm; brownout/TWDT/panic tăng đúng loại; rút nguồn đưa về 0 |
 | Stack | Dùng giao diện điện thoại vài phút, đọc `STACK control_free_bytes` | Còn trống đủ rộng; nếu gần 0 thì tăng stack `control_task` |
@@ -30,7 +31,7 @@ Timeout logic 500 ms còn cộng chờ task, chu kỳ PWM 20 ms và đáp ứng 
 | Nhiễu ignition | Sau khi chốt manual/mạch kill, vận hành bình thường có kiểm soát | Ghi như trên; kill tác dụng độc lập MCU/Wi-Fi |
 | MCU mất nguồn | Mô hình thử an toàn | ESC/ignition/hồi ga về an toàn bằng phần cứng đã xác minh |
 
-Đích dừng firmware: relay nhả (GPIO21 LOW), lái 90°, ga 0°, ESC 1000 µs, GPIO26 test 1000 µs, LED đỏ. Đo riêng thời gian ga đóng/động cơ ngừng lực. GPIO26 test không chứng minh ignition đã tắt.
+Đích dừng firmware: relay nhả (GPIO21 LOW), lái 90°, ga 0°, ESC 1500 µs (neutral), GPIO26 test 1000 µs, LED đỏ. Đo riêng thời gian ga đóng/động cơ ngừng lực. GPIO26 test không chứng minh ignition đã tắt.
 
 | Commit / ca | Model & nguồn | Tải / vị trí dây | Max trễ PWM / nguồn min-max | Mất gói / reset | PASS/FAIL / file đo |
 |---|---|---|---|---|---|

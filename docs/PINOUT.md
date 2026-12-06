@@ -6,7 +6,7 @@ Giữ nguyên GPIO đã thống nhất. Dùng tên GPIO in trên DevKit, không 
 |---|---:|---|---|
 | Servo lái | 18 | Signal servo lái | Nguồn ngoài phù hợp |
 | Servo ga xăng | 19 | Signal servo ga | 0° chưa chứng minh bướm ga đóng |
-| ESC BLDC | 23 | Analyzer D0 trước; sau xác minh mới nối signal ESC | Test 50 Hz, 1000–1600 µs; idle 1000 µs |
+| ESC BLDC | 23 | Analyzer D0 trước; sau xác minh mới nối signal ESC | ESC 2 chiều: 50 Hz, neutral/dừng 1500 µs, chỉ tiến 1500–1700 µs (giới hạn thử) |
 | Relay kill | 21 | 1 kΩ → base NPN (10 kΩ kéo xuống) → cuộn relay 5 V | Active-high, energize-to-RUN; xem mục Relay kill |
 | RCEXL test | 26 | Analyzer D1 | Test 1000/1500 µs; chưa nối ignition |
 | E-Stop | 27 | Nút thường hở về GND | INPUT_PULLUP; LOW = dừng |
@@ -43,6 +43,7 @@ Mặc định firmware vẫn dùng biến trở thử bàn. Để đo pack thậ
 - Firmware: `PIN_KILL_RELAY = 21`, kích mức cao (`KILL_RELAY_ACTIVE_HIGH=1`). Cuộn hút chỉ được cấp khi vehicle ở **RUNNING**; ARMED, STOPPED, E-Stop, timeout, lỗi ADC/board đều hạ GPIO21 về LOW *trước* khi ghi PWM an toàn.
 - Mạch khuyến nghị: GPIO21 → 1 kΩ → base NPN (S8050/2N2222), **10 kΩ base → GND**, emitter GND chung, collector → cuộn relay 5 V, diode 1N4007 song song cuộn (catot về +5 V). Không dùng module opto active-low cấp LED từ 5 V: GPIO 3,3 V ở mức cao vẫn có thể không nhả hẳn.
 - Tiếp điểm: đấu để *cắt khi nhả* (energize-to-RUN). ESP32 reset, treo, brownout hoặc mất nguồn → pin high-Z + pulldown → relay nhả → đường kill cắt. Chọn tiếp điểm theo loại ignition/ESC thật (chưa chốt trong repo).
+- Phương án đang vẽ (CDI RCEXL, xem tab 6 artifact sơ đồ đấu dây): pin đánh lửa + → RCEXL Opto Kill → COM → NO → nguồn + CDI. Relay nhả hoặc Opto Kill cắt thì CDI mất điện. Không nối GND pin đánh lửa vào GND ESP32 (giữ cách ly quang). Ngưỡng xung Opto Kill (GPIO26 1000/1500 µs) chưa xác minh với module thật.
 - Giới hạn: firmware chỉ điều khiển cuộn. Chưa kiểm chứng trên phần cứng, chưa đo dòng cuộn/thời gian nhả. GPIO26 vẫn là PWM test cho logic analyzer, không phải relay.
 
 ## Khi nhiễu cao

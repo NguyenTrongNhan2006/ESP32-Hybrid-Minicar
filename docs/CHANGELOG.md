@@ -4,6 +4,7 @@ Mọi mục dưới đây là thay đổi mã/tài liệu đã có test host ho�
 
 ## Độ an toàn và độ tin cậy
 
+- **ESC 2 chiều (120A tiến/lùi)**: dừng ESC đổi từ 1000 µs sang **1500 µs (neutral)**; lệnh chỉ tiến 1500–1700 µs, slew 1 µs/ms. Trước đây 1000 µs với ESC 2 chiều nghĩa là phanh/lùi hết mức mỗi khi STOP. Có `_Static_assert` và test chặn mọi xung dưới neutral. Giới hạn 1700 µs là giá trị thử, chưa hiệu chuẩn với ESC thật.
 - **Relay kill GPIO21** (energize-to-RUN, driver NPN, pulldown 10 kΩ): hút chỉ khi RUNNING, nhả ở mọi trạng thái khác. GPIO được cấu hình ở mức an toàn trước khi bật driver. Chưa kiểm chứng trên phần cứng; chưa nối tiếp điểm vào ignition.
 - **`control_task` ghim Core 1** (ưu tiên 5, `vTaskDelayUntil`), Wi-Fi/HTTP ở Core 0. **TWDT 1000 ms** (trước đây 2 s), panic khi treo.
 - **Lọc ADC**: median của 3 lần đọc loại spike, rồi trung bình trượt 16 mẫu.
@@ -26,7 +27,7 @@ Mọi mục dưới đây là thay đổi mã/tài liệu đã có test host ho�
 
 ## Test
 
-controller 7869 phép kiểm tra, divider 14, diag 19, `firmware_test.cpp` 453, kiểm tra wiring và UI điện thoại bằng Node.
+controller 8082 phép kiểm tra, divider 14, diag 19, `firmware_test.cpp` 453, kiểm tra wiring và UI điện thoại bằng Node.
 
 ## Chưa kiểm chứng
 

@@ -20,7 +20,7 @@ write('fsm',1200,590,'FSM • STOPPED / ARMED / RUNNING','GPIO giữ nguyên. Đ
   arrow('M 1005 210 V 150 H 195 V 210')+arrow('M 600 210 V 150 H 195 V 210')+
   text(600,128,'STOP / E-Stop / pin thấp / lỗi • RUNNING thêm timeout',19)+
   text(398,256,'ARM',17)+text(802,256,'RUN',17)+
-  box(50,210,290,145,'STOPPED',['Ga 0° · lái 90°','ESC 1000 µs · relay nhả','LED đỏ'],'red')+
+  box(50,210,290,145,'STOPPED',['Ga 0° · lái 90°','ESC 1500 µs · relay nhả','LED đỏ'],'red')+
   box(455,210,290,145,'ARMED',['Đầu ra idle · relay nhả','RUN chỉ từ nguồn đã ARM','LED xanh'],'green')+
   box(860,210,290,145,'RUNNING',['STEER / GAS / ESC','Relay hút · GPIO26 1500 µs','LED vàng'],'yellow')+
   text(195,390,'Boot / reset → STOPPED',18)+text(1005,390,'Lệnh hợp lệ gia hạn heartbeat',17)+

@@ -56,8 +56,12 @@ _Static_assert(PIN_BATTERY == 34, "board.c reads ADC1 channel 6, which is GPIO34
 #define LOW_BATTERY_MV 10200U              // ARM/RUN gate at rest (3.4 V/cell)
 #define LOW_BATTERY_RUN_MV 9600U           // while RUNNING under load (3.2 V/cell)
 #define LOW_BATTERY_DEBOUNCE_MS 500U       // RUNNING must stay below the run limit this long
-#define ESC_STOP_US 1000
-#define ESC_MAX_TEST_US 1600
+// Bidirectional car ESC (forward/brake/reverse): 1500 us is neutral, lower pulses
+// mean brake/reverse. Stop = neutral and commands only go forward, so no command,
+// STOP or fault can request brake/reverse. 1700 us is a bench-test cap (about 40 %
+// forward), not a calibrated limit; calibrate the ESC neutral/endpoints first.
+#define ESC_STOP_US 1500
+#define ESC_MAX_TEST_US 1700
 // Test markers only: not verified real RCEXL ON/OFF pulse widths.
 #define RCEXL_STOP_TEST_US 1000
 #define RCEXL_RUN_TEST_US 1500
@@ -74,5 +78,7 @@ _Static_assert(PIN_BATTERY == 34, "board.c reads ADC1 channel 6, which is GPIO34
 // fault jump straight to the safe pulse, and ESC deceleration is not limited.
 #define STEER_SLEW_US_PER_MS 4U   // 1000 us end to end in 250 ms
 #define GAS_SLEW_US_PER_MS 4U
-#define ESC_SLEW_UP_US_PER_MS 3U  // 1000 -> 1600 us in 200 ms
+#define ESC_SLEW_UP_US_PER_MS 1U  // 1500 -> 1700 us in 200 ms
 #define SLEW_MAX_DT_MS 50U        // Cap one step after a stalled loop.
+_Static_assert(ESC_STOP_US >= 1500 && ESC_MAX_TEST_US > ESC_STOP_US && ESC_MAX_TEST_US <= 2000,
+               "ESC must stop at neutral and only command forward");
