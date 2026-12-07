@@ -17,8 +17,8 @@ static char tx[512];
 static size_t tx_head, tx_tail;
 static portMUX_TYPE estop_lock = portMUX_INITIALIZER_UNLOCKED;
 static volatile bool estop_edge;
-static const unsigned pins[4] = {PIN_STEER, PIN_GAS, PIN_ESC, PIN_RCEXL_TEST};
-static const unsigned safe_us[4] = {1500, 500, ESC_STOP_US, RCEXL_STOP_TEST_US};
+static const unsigned pins[4] = {PIN_STEER, PIN_GAS, PIN_ESC, PIN_RCEXL_KILL};
+static const unsigned safe_us[4] = {1500, 500, ESC_STOP_US, RCEXL_KILL_STOP_US};
 
 static void estop_isr(void* arg) {
     (void)arg;

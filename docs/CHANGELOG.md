@@ -6,7 +6,8 @@ Mọi mục dưới đây là thay đổi mã/tài liệu đã có test host ho�
 
 - **Cài đặt sân (`SET`/`CFG`)**: chỉnh giới hạn ESC (1550–2000 µs) và slew ESC/lái/ga lúc chạy, qua serial hoặc mục "Cài đặt sân" trên điện thoại. Chỉ nhận khi STOPPED, có trần trong `vehicle_config.h`, chỉ lưu RAM (reboot về mặc định). Trạng thái JSON có thêm `esc_max`, `esc_slew`, `steer_slew`, `gas_slew`.
 - **ESC 2 chiều (120A tiến/lùi)**: dừng ESC đổi từ 1000 µs sang **1500 µs (neutral)**; lệnh chỉ tiến 1500–1700 µs, slew 1 µs/ms. Trước đây 1000 µs với ESC 2 chiều nghĩa là phanh/lùi hết mức mỗi khi STOP. Có `_Static_assert` và test chặn mọi xung dưới neutral. Giới hạn 1700 µs là giá trị thử, chưa hiệu chuẩn với ESC thật.
-- **Relay kill GPIO21** (energize-to-RUN, driver NPN, pulldown 10 kΩ): hút chỉ khi RUNNING, nhả ở mọi trạng thái khác. GPIO được cấu hình ở mức an toàn trước khi bật driver. Chưa kiểm chứng trên phần cứng; chưa nối tiếp điểm vào ignition.
+- **Kill 2 lớp**: GPIO26 đổi tên `PIN_RCEXL_TEST` → `PIN_RCEXL_KILL` (`RCEXL_KILL_RUN_US`/`RCEXL_KILL_STOP_US`), là lớp ngắt RCEXL Opto Kill nối tiếp relay vào nguồn CDI; ngưỡng xung chưa xác minh. Thêm lệnh `HELP`; banner READY ghi ESC neutral và kill.
+- **Relay kill GPIO21** (energize-to-RUN, module SRD-05VDC jumper H, 10 kΩ IN→GND): hút chỉ khi RUNNING, nhả ở mọi trạng thái khác. GPIO được cấu hình ở mức an toàn trước khi bật driver. Chưa kiểm chứng trên phần cứng; chưa nối tiếp điểm vào ignition.
 - **`control_task` ghim Core 1** (ưu tiên 5, `vTaskDelayUntil`), Wi-Fi/HTTP ở Core 0. **TWDT 1000 ms** (trước đây 2 s), panic khi treo.
 - **Lọc ADC**: median của 3 lần đọc loại spike, rồi trung bình trượt 16 mẫu.
 - **Đo pin thật (tùy chọn)**: `BATTERY_SENSE_DIVIDER=1`, cầu chia 100k/22k, `adc_cali`; ngưỡng 10.2 V (nghỉ) / 9.6 V (đang chạy, debounce 500 ms). Mặc định vẫn là biến trở mô phỏng.

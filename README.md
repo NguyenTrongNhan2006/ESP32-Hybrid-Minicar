@@ -29,7 +29,7 @@ Mở `ESP32-Hybrid-Minicar-IDF.code-workspace` để VS Code chọn đúng proje
 
 ## Lệnh chung
 
-Serial **115200**, kết thúc newline. `ARM`, `RUN`, `PING`, `STOP`, `STEER 45..135`, `GAS 0..100`, `ESC 0..100`, `BAT`, `CFG`, `SET ESCMAX 1550..2000`, `SET ESCSLEW 1..20`, `SET STEERSLEW 1..40`, `SET GASSLEW 1..40`, `SET DEFAULT`. `SET` chỉ nhận khi STOPPED và chỉ lưu trong RAM (khởi động lại về mặc định 1700 µs, slew 1/4/4 µs/ms). RUN chỉ sau ARM; điều khiển chỉ khi RUNNING. Lệnh sai không gia hạn timeout. Sau STOP/failsafe phải ARM rồi RUN lại. IDF khóa quyền điều khiển theo nguồn đã ARM; nguồn khác vẫn được STOP.
+Serial **115200**, kết thúc newline. `ARM`, `RUN`, `PING`, `STOP`, `STEER 45..135`, `GAS 0..100`, `ESC 0..100`, `BAT`, `HELP`, `CFG`, `SET ESCMAX 1550..2000`, `SET ESCSLEW 1..20`, `SET STEERSLEW 1..40`, `SET GASSLEW 1..40`, `SET DEFAULT`. `SET` chỉ nhận khi STOPPED và chỉ lưu trong RAM (khởi động lại về mặc định 1700 µs, slew 1/4/4 µs/ms). RUN chỉ sau ARM; điều khiển chỉ khi RUNNING. Lệnh sai không gia hạn timeout. Sau STOP/failsafe phải ARM rồi RUN lại. IDF khóa quyền điều khiển theo nguồn đã ARM; nguồn khác vẫn được STOP.
 
 Đích dừng: relay kill nhả (GPIO21 LOW), ga 0°, lái 90°, ESC 1500 µs (neutral của ESC 2 chiều, không lệnh nào xuống dưới), GPIO26 test 1000 µs, LED đỏ. Servo/ESC chuyển động theo giới hạn slew; STOP và mọi lỗi nhảy thẳng về đích dừng. Các góc/xung là cấu hình thử, cần hiệu chuẩn cơ khí và kiểm tra manual ESC/servo trước khi ghép tải.
 

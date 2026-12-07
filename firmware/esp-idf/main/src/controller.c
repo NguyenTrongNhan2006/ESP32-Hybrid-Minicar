@@ -137,7 +137,7 @@ static void safeOutputs(void) {
   steerGoalUs = steerUs = (int)vehicle_angle_us(STEER_CENTER_DEG);
   board_pulse(PIN_GAS, (unsigned)gasUs);
   board_pulse(PIN_ESC, (unsigned)escUs);
-  board_pulse(PIN_RCEXL_TEST, RCEXL_STOP_TEST_US);
+  board_pulse(PIN_RCEXL_KILL, RCEXL_KILL_STOP_US);
   board_pulse(PIN_STEER, (unsigned)steerUs);
   updateLeds();
 }
@@ -346,13 +346,18 @@ static void processCommand(char* line) {
       state = RUNNING;
       safeOutputs();
       board_kill_relay(true);
-      board_pulse(PIN_RCEXL_TEST, RCEXL_RUN_TEST_US);
+      board_pulse(PIN_RCEXL_KILL, RCEXL_KILL_RUN_US);
       acceptedCommand();
       reply("RUNNING: send PING or valid command before %u ms\n", TIMEOUT_MS);
     }
     return;
   }
 
+  if (strcmp(line, "HELP") == 0 && argument == NULL) {
+    acceptedCommand();
+    reply("HELP: ARM RUN STOP PING BAT CFG SET | STEER 45..135 GAS 0..100 ESC 0..100 (RUNNING)\n");
+    return;
+  }
   if (strcmp(line, "CFG") == 0 && argument == NULL) {
     acceptedCommand();
     replyConfig();
@@ -449,7 +454,7 @@ void vehicle_init(void) {
   defaultConfig();
   safeOutputs();
   sampleBattery(true);
-  reply("READY: ESP-IDF C | STOPPED | BAT + RCEXL PWM TEST ONLY\n");
+  reply("READY: ESP-IDF C | STOPPED | ESC %d us | KILL relay+RCEXL | HELP\n", ESC_STOP_US);
   enforceSafety();
 }
 

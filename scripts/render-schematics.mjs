@@ -79,7 +79,7 @@ write('system',1400,1120,'Sơ đồ khối và dây tín hiệu','Đường nét
   box(1090,710,270,95,'Ba LED',['220–330 Ω mỗi LED'])+
   box(40,805,270,115,'LiPo 3S',['Tối đa 12.6 V','Cầu chì / phân phối theo tải'],'yellow')+
   box(550,805,300,115,'Nguồn servo',['Buck/BEC đúng model','Không song song hai đầu ra'])+
-  box(550,975,300,100,'Kill độc lập',['Relay GPIO21 (driver NPN)','Tiếp điểm: chờ manual ignition'],'red')+
+  box(550,975,300,100,'Kill độc lập',['Relay GPIO21 (SRD-05VDC, jumper H)','+ Opto Kill GPIO26 → nguồn CDI'],'red')+
   box(1090,975,270,90,'Đánh lửa 2 kỳ',['RCEXL / loại chưa chốt'],'red')+
   text(280,746,'GND tín hiệu cần tham chiếu đúng.',18)+
   text(280,771,'Dòng tải lớn về phân phối nguồn riêng.',17)+

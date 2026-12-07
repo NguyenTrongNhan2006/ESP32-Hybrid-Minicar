@@ -7,9 +7,9 @@
 #define PIN_STEER 18
 #define PIN_GAS 19
 #define PIN_ESC 23
-#define PIN_RCEXL_TEST 26
+#define PIN_RCEXL_KILL 26 // RCEXL Opto Kill signal (S+G): 2nd, independent ignition cut.
 #define PIN_ESTOP 27
-#define PIN_KILL_RELAY 21 // Independent kill relay: NPN driver, 10k pulldown on the base.
+#define PIN_KILL_RELAY 21 // SRD-05VDC relay module IN, jumper H (active-high), 10k IN->GND.
 #define PIN_BATTERY 34
 #define LED_ARMED 25
 #define LED_FAILSAFE 32
@@ -26,7 +26,7 @@
 _Static_assert(PIN_IO_OK(PIN_STEER), "PIN_STEER: strapping/flash/UART0/input-only pin");
 _Static_assert(PIN_IO_OK(PIN_GAS), "PIN_GAS: strapping/flash/UART0/input-only pin");
 _Static_assert(PIN_IO_OK(PIN_ESC), "PIN_ESC: strapping/flash/UART0/input-only pin");
-_Static_assert(PIN_IO_OK(PIN_RCEXL_TEST), "PIN_RCEXL_TEST: strapping/flash/UART0/input-only pin");
+_Static_assert(PIN_IO_OK(PIN_RCEXL_KILL), "PIN_RCEXL_KILL: strapping/flash/UART0/input-only pin");
 _Static_assert(PIN_IO_OK(PIN_KILL_RELAY), "PIN_KILL_RELAY: strapping/flash/UART0/input-only pin");
 _Static_assert(PIN_IO_OK(PIN_ESTOP), "PIN_ESTOP needs an internal pull-up: not input-only/strapping");
 _Static_assert(PIN_IO_OK(LED_ARMED) && PIN_IO_OK(LED_FAILSAFE) && PIN_IO_OK(LED_RUNNING), "LED pin is strapping/flash/UART0/input-only");
@@ -62,9 +62,11 @@ _Static_assert(PIN_BATTERY == 34, "board.c reads ADC1 channel 6, which is GPIO34
 // forward), not a calibrated limit; calibrate the ESC neutral/endpoints first.
 #define ESC_STOP_US 1500
 #define ESC_MAX_TEST_US 1700
-// Test markers only: not verified real RCEXL ON/OFF pulse widths.
-#define RCEXL_STOP_TEST_US 1000
-#define RCEXL_RUN_TEST_US 1500
+// Ignition chain: ignition battery+ -> RCEXL Opto Kill -> relay COM -> NO -> CDI+.
+// Either layer releasing cuts CDI power. Pulse widths are placeholders: the real
+// ON/OFF thresholds of the Opto Kill must come from its manual and be measured.
+#define RCEXL_KILL_STOP_US 1000
+#define RCEXL_KILL_RUN_US 1500
 #define STEER_CENTER_DEG 90
 #define GAS_CLOSED_DEG 0
 #define GAS_MAX_TEST_DEG 135

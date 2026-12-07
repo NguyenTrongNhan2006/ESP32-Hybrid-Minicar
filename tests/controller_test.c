@@ -239,6 +239,8 @@ int main(void) {
     CHECK(vehicle_execute("SET ESCMAX 2000",0,0)); reset(); CHECK(escMaxUs==ESC_MAX_TEST_US);       // reboot = defaults
     CHECK(vehicle_execute("SET ESCMAX 2000",0,0) && vehicle_execute("SET ESCSLEW 20",0,0)); run_serial(); settle(); CHECK(vehicle_execute("ESC 100",0,0)); settle();
     CHECK(pulses[23]==2000); send("STOP\n"); safe(); CHECK(pulses[23]==ESC_STOP_US);   // full forward reachable, STOP still neutral
+    CHECK(vehicle_execute("HELP",0,0) && strncmp(lastReply,"HELP: ARM RUN STOP",18)==0);
+    CHECK(!vehicle_execute("HELP ME",0,0) && strncmp(lastReply,"REJECT",6)==0);
     puts("PASS C field tuning: SET/CFG bounds, STOPPED-only, applied to mapping and slew, RAM-only defaults");
 
     CHECK(vehicle_angle_us(0)==500 && vehicle_angle_us(90)==1500 && vehicle_angle_us(135)==2000);
