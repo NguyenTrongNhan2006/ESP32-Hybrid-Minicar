@@ -48,9 +48,10 @@ static void settle(void) {
     for (unsigned i = 0; i < 400; ++i) { ++now_ms; slewTick(); }
     now_ms = saved; lastSlewMs = saved;
 }
+#define ESC_MID ((ESC_STOP_US + ESC_MAX_TEST_US) / 2)
 static void safe(void) {
     CHECK(state == STOPPED); CHECK(pulses[18] == 1500 && pulses[19] == 500);
-    CHECK(pulses[23] == 1000 && pulses[26] == 1000);
+    CHECK(pulses[23] == ESC_STOP_US && pulses[26] == 1000);
     CHECK(levels[32] == 1 && levels[25] == 0 && levels[33] == 0);
     CHECK(!relay_run);                            // kill relay de-energized in every non-RUNNING state
 }
@@ -61,16 +62,16 @@ int main(void) {
     send("RUN\n"); CHECK(state == RUNNING && relay_run);
     CHECK(pulses[26] == 1500 && levels[33] == 1);
     send("STEER 45\nGAS 100\nESC 100\n"); settle();
-    CHECK(pulses[18] == 1000 && pulses[19] == 2000 && pulses[23] == 1600);
+    CHECK(pulses[18] == 1000 && pulses[19] == 2000 && pulses[23] == ESC_MAX_TEST_US);
     send("STEER 135\nGAS 50\nESC 50\n"); settle();
-    CHECK(pulses[18] == 2000 && pulses[19] == 1244 && pulses[23] == 1300);
+    CHECK(pulses[18] == 2000 && pulses[19] == 1244 && pulses[23] == ESC_MID);
     const uint32_t good_time = lastValidCommandMs;
     const char* invalid[] = {"GAS abc\n","GAS 50xyz\n","ESC -1\n","ESC 101\n","GAS 1.5\n",
       "STEER 44\n","STEER 136\n","ESC 1 2\n","ESC 999999999\n","GAS\n","PING junk\n",
       "BAT junk\n","STOP junk\n","ARM\n","RUN\n","\n","   \n"};
     for (size_t i=0;i<sizeof(invalid)/sizeof(invalid[0]);++i) {
         send(invalid[i]); CHECK(lastValidCommandMs == good_time);
-        CHECK(pulses[18] == 2000 && pulses[19] == 1244 && pulses[23] == 1300);
+        CHECK(pulses[18] == 2000 && pulses[19] == 1244 && pulses[23] == ESC_MID);
     }
     now_ms=good_time+TIMEOUT_MS; poll(); safe(); send("RUN\n"); safe();
     puts("PASS C FSM, ranges, strict parser and timeout");
@@ -137,12 +138,12 @@ int main(void) {
     reset(); run_serial(); hardware_ok=false; poll(); safe(); CHECK(strcmp(stopReason,"HARDWARE_FAULT")==0);
     puts("PASS C deadline, E-Stop, low battery and ADC/hardware faults");
 
-    reset(); run_serial(); send("ESC 100"); CHECK(pulses[23]==1000); estop=true; poll(); safe();
+    reset(); run_serial(); send("ESC 100"); CHECK(pulses[23]==ESC_STOP_US); estop=true; poll(); safe();
     estop=false; send("\nARM\nRUN\n"); CHECK(state==RUNNING);
-    char oversized[240]; memset(oversized,'X',200); strcpy(oversized+200,"ESC 100\n"); send(oversized); CHECK(pulses[23]==1000);
-    send(" eSc\t50 \r\n"); settle(); CHECK(pulses[23]==1300);
+    char oversized[240]; memset(oversized,'X',200); strcpy(oversized+200,"ESC 100\n"); send(oversized); CHECK(pulses[23]==ESC_STOP_US);
+    send(" eSc\t50 \r\n"); settle(); CHECK(pulses[23]==ESC_MID);
     rx[0]='E'; rx[1]='S'; rx[2]='C'; rx[3]=' '; rx[4]='1'; rx[5]=0; rx[6]='\n'; rx_tail=7; rx_head=0;
-    poll(); CHECK(pulses[23]==1300); rx_tail=rx_head=0;
+    poll(); CHECK(pulses[23]==ESC_MID); rx_tail=rx_head=0;
     send("STOP\nARM\nRUN\n"); safe();
     reset(); run_serial(); tx_blocked=true;
     memset(rx,'X',10000); rx_head=0; rx_tail=10000; poll(); CHECK(rx_head<=32);
@@ -158,7 +159,7 @@ int main(void) {
     CHECK(vehicle_execute("GAS 50",11,3)); settle(); CHECK(pulses[19]==1244);
     uint32_t last_phone=lastValidCommandMs; now_ms+=100;
     CHECK(!vehicle_execute("PING",11,3)); CHECK(!vehicle_execute("ESC 100",22,4));
-    send("PING\nESC 100\nBAT\n"); CHECK(lastValidCommandMs==last_phone && pulses[23]==1000);
+    send("PING\nESC 100\nBAT\n"); CHECK(lastValidCommandMs==last_phone && pulses[23]==ESC_STOP_US);
     CHECK(vehicle_execute("PING",11,4)); CHECK(lastValidCommandMs==now_ms);
     CHECK(vehicle_execute("STOP",22,1)); safe(); CHECK(vehicle_status().owner==0);
     CHECK(!vehicle_execute("RUN",11,5)); safe();
@@ -175,27 +176,72 @@ int main(void) {
     CHECK(vehicle_slew_step(1000,1600,3,100)==1003 && vehicle_slew_step(1599,1600,3,100)==1600);
     CHECK(vehicle_slew_step(1600,1000,3,2000)==1000 && vehicle_slew_step(1500,1400,4,4)==1496);
     CHECK(vehicle_slew_step(1234,1234,3,4)==1234);
-    reset(); run_serial(); settle(); CHECK(vehicle_execute("ESC 100",0,0)); CHECK(pulses[23]==1000);
+    reset(); run_serial(); settle(); CHECK(vehicle_execute("ESC 100",0,0)); CHECK(pulses[23]==ESC_STOP_US);
     const uint32_t t0=now_ms;
     for(unsigned i=1;i<=20;++i) poll();
-    CHECK(lastSlewMs>t0 && pulses[23]==1000+(int)ESC_SLEW_UP_US_PER_MS*(int)(lastSlewMs-t0));
-    CHECK(pulses[23]>1000 && pulses[23]<1070);    // 3 us/ms: bounded rate, not a jump to 1600
+    CHECK(lastSlewMs>t0 && pulses[23]==ESC_STOP_US+(int)ESC_SLEW_UP_US_PER_MS*(int)(lastSlewMs-t0));
+    CHECK(pulses[23]>ESC_STOP_US && pulses[23]<=ESC_STOP_US+25*(int)ESC_SLEW_UP_US_PER_MS); // bounded rate, not a jump to max
     int previous=pulses[23];
     for(unsigned i=0;i<250;++i) {
-        poll(); CHECK(pulses[23]>=previous && pulses[23]-previous<=3 && pulses[23]<=1600); previous=pulses[23];
+        poll(); CHECK(pulses[23]>=previous && pulses[23]-previous<=(int)ESC_SLEW_UP_US_PER_MS && pulses[23]<=ESC_MAX_TEST_US); previous=pulses[23];
         if(i%100==99) { CHECK(vehicle_execute("PING",0,0)); }   // keep the heartbeat alive
     }
-    CHECK(pulses[23]==1600);
-    CHECK(vehicle_execute("ESC 0",0,0)); poll(); CHECK(pulses[23]==1000);   // deceleration is immediate
+    CHECK(pulses[23]==ESC_MAX_TEST_US);
+    CHECK(vehicle_execute("ESC 0",0,0)); poll(); CHECK(pulses[23]==ESC_STOP_US);   // deceleration is immediate
     CHECK(vehicle_execute("STEER 135",0,0));
     for(unsigned i=0;i<10;++i) poll();
     CHECK(pulses[18]==1540);                      // 4 us/ms
     CHECK(vehicle_execute("ESC 100",0,0)); for(unsigned i=0;i<10;++i) poll();
-    CHECK(pulses[23]>1000 && pulses[23]<1600);
+    CHECK(pulses[23]>ESC_STOP_US && pulses[23]<ESC_MAX_TEST_US);
     send("STOP\n"); safe();                      // STOP is never ramped
     reset(); run_serial(); settle(); CHECK(vehicle_execute("ESC 100",0,0));
-    now_ms+=300; poll(); CHECK(pulses[23]==1150); // stalled loop: one step capped at SLEW_MAX_DT_MS
-    puts("PASS C slew limiter: rate bound, instant decel, instant STOP, stall cap");
+    now_ms+=300; poll(); CHECK(pulses[23]==ESC_STOP_US+(int)(ESC_SLEW_UP_US_PER_MS*SLEW_MAX_DT_MS)); // stalled loop: one step capped at SLEW_MAX_DT_MS
+    // Bidirectional ESC: no command reaches brake/reverse (below neutral).
+    CHECK(ESC_STOP_US == 1500);
+    reset(); run_serial();
+    for (int v = 0; v <= 100; ++v) {
+        char cmd[16]; snprintf(cmd, sizeof cmd, "ESC %d", v);
+        CHECK(vehicle_execute(cmd,0,0)); settle();
+        CHECK(pulses[23] >= ESC_STOP_US && pulses[23] <= ESC_MAX_TEST_US);
+    }
+    send("STOP\n"); safe();
+    puts("PASS C slew limiter: rate bound, instant decel, instant STOP, stall cap, ESC never below neutral");
+
+    // Field tuning: SET only while STOPPED, bounded, RAM only (vehicle_init restores defaults).
+    reset();
+    CHECK(vehicle_execute("CFG",0,0) && strstr(lastReply,"ESCMAX=1700") && strstr(lastReply,"ESCSLEW=1"));
+    CHECK(vehicle_execute("SET ESCMAX 1800",0,0) && escMaxUs==1800 && strstr(lastReply,"CFG ESCMAX=1800 (60% fwd)"));
+    const char* badSet[]={"SET","SET ESCMAX","SET ESCMAX 1549","SET ESCMAX 2001","SET ESCMAX 18000","SET ESCMAX 1x00",
+      "SET ESCSLEW 0","SET ESCSLEW 21","SET STEERSLEW 41","SET GASSLEW 0","SET FOO 1","SET DEFAULT 1"};
+    for (size_t i=0;i<sizeof badSet/sizeof *badSet;++i) {
+        CHECK(!vehicle_execute(badSet[i],0,0)); CHECK(escMaxUs==1800 && escSlew==ESC_SLEW_UP_US_PER_MS);
+        CHECK(strncmp(lastReply,"REJECT: SET",11)==0);
+    }
+    CHECK(vehicle_execute("set escslew 5",0,0) && escSlew==5);
+    CHECK(vehicle_execute("SET STEERSLEW 10",0,0) && vehicle_execute("SET GASSLEW 8",0,0));
+    run_serial(); settle();
+    CHECK(!vehicle_execute("SET ESCMAX 2000",0,0) && escMaxUs==1800 && strstr(lastReply,"requires STOPPED"));
+    CHECK(!vehicle_execute("SET DEFAULT",0,0) && escSlew==5);
+    {
+        CHECK(vehicle_execute("ESC 100",0,0)); const uint32_t s0=now_ms;
+        for(unsigned i=0;i<10;++i) poll();
+        CHECK(pulses[23]==ESC_STOP_US+5*(int)(lastSlewMs-s0) && pulses[23]>ESC_STOP_US);   // tuned 5 us/ms
+        settle(); CHECK(pulses[23]==1800);                                             // tuned ceiling
+        CHECK(vehicle_execute("ESC 50",0,0)); poll(); poll(); CHECK(pulses[23]==1650);   // decel is immediate
+        CHECK(vehicle_execute("STEER 135",0,0)); const uint32_t s1=lastSlewMs;
+        for(unsigned i=0;i<5;++i) poll();
+        CHECK(pulses[18]==1500+10*(int)(lastSlewMs-s1));                              // tuned steer slew
+    }
+    send("STOP\n"); safe();
+    vehicle_status_t st=vehicle_status(); CHECK(st.esc_max_us==1800 && st.esc_slew==5 && st.steer_slew==10 && st.gas_slew==8);
+    CHECK(vehicle_execute("SET DEFAULT",0,0) && escMaxUs==ESC_MAX_TEST_US && escSlew==ESC_SLEW_UP_US_PER_MS &&
+          steerSlew==STEER_SLEW_US_PER_MS && gasSlew==GAS_SLEW_US_PER_MS);
+    CHECK(vehicle_execute("SET ESCMAX 2000",0,0)); reset(); CHECK(escMaxUs==ESC_MAX_TEST_US);       // reboot = defaults
+    CHECK(vehicle_execute("SET ESCMAX 2000",0,0) && vehicle_execute("SET ESCSLEW 20",0,0)); run_serial(); settle(); CHECK(vehicle_execute("ESC 100",0,0)); settle();
+    CHECK(pulses[23]==2000); send("STOP\n"); safe(); CHECK(pulses[23]==ESC_STOP_US);   // full forward reachable, STOP still neutral
+    CHECK(vehicle_execute("HELP",0,0) && strncmp(lastReply,"HELP: ARM RUN STOP",18)==0);
+    CHECK(!vehicle_execute("HELP ME",0,0) && strncmp(lastReply,"REJECT",6)==0);
+    puts("PASS C field tuning: SET/CFG bounds, STOPPED-only, applied to mapping and slew, RAM-only defaults");
 
     CHECK(vehicle_angle_us(0)==500 && vehicle_angle_us(90)==1500 && vehicle_angle_us(135)==2000);
     CHECK(vehicle_pulse_duty(1000)==3277 && vehicle_pulse_duty(1500)==4915 && vehicle_pulse_duty(1600)==5243);

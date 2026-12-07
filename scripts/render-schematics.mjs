@@ -20,20 +20,20 @@ write('fsm',1200,590,'FSM • STOPPED / ARMED / RUNNING','GPIO giữ nguyên. Đ
   arrow('M 1005 210 V 150 H 195 V 210')+arrow('M 600 210 V 150 H 195 V 210')+
   text(600,128,'STOP / E-Stop / pin thấp / lỗi • RUNNING thêm timeout',19)+
   text(398,256,'ARM',17)+text(802,256,'RUN',17)+
-  box(50,210,290,145,'STOPPED',['Ga 0° · lái 90°','ESC / GPIO26: 1000 µs','LED đỏ'],'red')+
-  box(455,210,290,145,'ARMED',['Đầu ra giữ idle','RUN chỉ từ nguồn đã ARM','LED xanh'],'green')+
-  box(860,210,290,145,'RUNNING',['STEER / GAS / ESC','GPIO26 test: 1500 µs','LED vàng'],'yellow')+
+  box(50,210,290,145,'STOPPED',['Ga 0° · lái 90°','ESC 1500 µs · relay nhả','LED đỏ'],'red')+
+  box(455,210,290,145,'ARMED',['Đầu ra idle · relay nhả','RUN chỉ từ nguồn đã ARM','LED xanh'],'green')+
+  box(860,210,290,145,'RUNNING',['STEER / GAS / ESC','Relay hút · GPIO26 1500 µs','LED vàng'],'yellow')+
   text(195,390,'Boot / reset → STOPPED',18)+text(1005,390,'Lệnh hợp lệ gia hạn heartbeat',17)+
   box(50,430,1100,100,'Timeout: ESP-IDF 500 ms • Wokwi 5000 ms',[
     'Hết hạn → dừng; PING không tự chạy lại. Cần ARM rồi RUN mới. GPIO26 chỉ là PWM test.'
   ],'grey'));
-write('flowchart',1200,1200,'Flowchart • vòng điều khiển ESP-IDF C','Một main task sở hữu FSM/PWM; không chờ HTTP hoặc Serial newline.',
+write('flowchart',1200,1200,'Flowchart • vòng điều khiển ESP-IDF C','Một control_task (Core 1) sở hữu FSM/PWM; không chờ HTTP hoặc Serial newline.',
   arrow('M 580 205 V 235')+arrow('M 860 300 H 950')+
   arrow('M 580 365 V 445')+arrow('M 1055 360 V 410 H 580 V 445')+
   arrow('M 580 535 V 585')+arrow('M 580 685 V 735')+
   arrow('M 580 845 V 885')+arrow('M 580 975 V 1035')+
   arrow('M 300 1080 H 220 V 300 H 300')+
-  box(300,115,560,90,'Khởi tạo',['Đích dừng → STOPPED → Wi-Fi → watchdog'])+
+  box(300,115,560,90,'Khởi tạo',['Relay nhả, đích dừng → STOPPED → Wi-Fi → control_task'])+
   '<path d="M 580 235 L 860 300 L 580 365 L 300 300 Z" fill="#fff4d9" stroke="#ad873a" stroke-width="2"/>'+
   text(580,292,'E-Stop / ADC / pin / driver',20)+text(580,321,'hoặc timeout có lỗi?',20)+
   text(903,283,'Có',17)+text(614,397,'Không',17)+
@@ -42,9 +42,9 @@ write('flowchart',1200,1200,'Flowchart • vòng điều khiển ESP-IDF C','M�
   box(300,585,560,100,'Điện thoại',['Bit STOP / disconnect trước queue','Tối đa 4 lệnh; loại lệnh quá tuổi / epoch cũ'])+
   box(300,735,560,110,'Chấp nhận hoặc từ chối lệnh',['Kiểm tra safety, FSM, owner, sequence, cú pháp','Chỉ lệnh hợp lệ gia hạn heartbeat'])+
   box(300,885,560,90,'Safety và Serial lần nữa',['Cập nhật đích PWM / LED từ cùng một task'])+
-  box(300,1035,560,90,'Kết thúc vòng',['TX không chờ → reset watchdog → yield 1 tick'])+
+  box(300,1035,560,90,'Kết thúc vòng',['TX không chờ → reset TWDT → vTaskDelayUntil 1 tick'])+
   text(110,560,'Lặp lại',19)+text(110,590,'Tick 1 ms',17)+text(110,620,'không phải',16)+text(110,645,'cam kết độ trễ',16));
-write('tasks',1260,740,'Các luồng • quyền cập nhật rõ ràng','Task SDK truyền dữ liệu; ISR chỉ chốt cờ. Chỉ main task ghi FSM và đích PWM.',
+write('tasks',1260,740,'Các luồng • quyền cập nhật rõ ràng','Task SDK truyền dữ liệu; ISR chỉ chốt cờ. Chỉ control_task (Core 1) ghi FSM và đích PWM.',
   arrow('M 290 220 H 360')+arrow('M 660 220 H 735 V 355')+
   arrow('M 290 390 H 660')+arrow('M 290 550 H 590 V 430 H 660')+
   arrow('M 875 355 V 220 H 970')+arrow('M 875 445 V 565 H 970')+
@@ -52,10 +52,10 @@ write('tasks',1260,740,'Các luồng • quyền cập nhật rõ ràng','Task S
   box(360,155,300,120,'Queue 8 lệnh',['Seq / epoch / timestamp','Quá 100 ms: bỏ'])+
   box(40,335,250,115,'STOP / Wi-Fi',['Bit STOP ưu tiên','Disconnect báo sự kiện'],'red')+
   box(40,495,250,110,'ISR GPIO27',['Chốt cạnh E-Stop','Không xử lý FSM'],'yellow')+
-  box(660,355,245,110,'Main task',['FSM + interlock','USB Serial bounded'],'green')+
-  box(970,155,250,120,'LEDC / GPIO',['PWM 18 / 19 / 23 / 26','LED 25 / 32 / 33'])+
+  box(660,355,245,110,'control_task · Core 1',['FSM + interlock','USB Serial bounded'],'green')+
+  box(970,155,250,135,'LEDC / GPIO',['PWM 18 / 19 / 23 / 26','LED 25 / 32 / 33','Relay kill GPIO21'])+
   box(970,510,250,110,'Snapshot',['Khóa ngắn khi copy','HTTP đọc trạng thái'])+
-  text(720,650,'Watchdog theo dõi main task: 2 s. Không thay thế kill độc lập.',18));
+  text(720,650,'TWDT theo dõi control_task: 1 s. Không thay thế kill độc lập.',18));
 write('system',1400,1120,'Sơ đồ khối và dây tín hiệu','Đường nét đứt: còn phải xác minh model/nguồn/logic. Xem PINOUT.md trước khi đấu tải.',
   arrow('M 310 180 H 550')+arrow('M 310 320 H 470 V 260 H 550')+
   arrow('M 310 470 H 550')+arrow('M 310 630 H 470 V 510 H 550')+
@@ -70,8 +70,8 @@ write('system',1400,1120,'Sơ đồ khối và dây tín hiệu','Đường nét
   box(40,125,270,110,'Điện thoại',['Wi-Fi ESP32-Hybrid','Trình duyệt / ARM / giữ RUN'])+
   box(40,265,270,110,'USB DevKit',['Nguồn ESP32 khi thử bàn','Serial 115200'])+
   box(40,410,270,110,'E-Stop',['GPIO27 ↔ nút NO ↔ GND','INPUT_PULLUP'],'red')+
-  box(40,565,270,110,'BAT SIM',['Biến trở 3V3 / GND','SIG → GPIO34'])+
-  box(550,130,300,430,'ESP32-WROOM',['','Một task điều khiển','','GPIO18 → lái','GPIO19 → ga xăng','GPIO23 → ESC test','GPIO26 → RCEXL test','','LED25 / LED32 / LED33'],'green')+
+  box(40,565,270,110,'BAT',['Biến trở thử bàn, hoặc','cầu chia 100k/22k → GPIO34'])+
+  box(550,130,300,430,'ESP32-WROOM',['','control_task · Core 1','','GPIO18 → lái','GPIO19 → ga xăng','GPIO23 → ESC test','GPIO21 → relay kill','GPIO26 → PWM test','','LED25 / LED32 / LED33'],'green')+
   box(1090,130,270,105,'Servo lái',['Signal GPIO18','Nguồn ngoài theo model'])+
   box(1090,275,270,105,'Servo ga xăng',['Signal GPIO19','Hiệu chuẩn ga đóng'])+
   box(1090,420,270,105,'ESC / BLDC',['GPIO23; analyzer D0','Xác minh ESC trước tải'],'yellow')+
@@ -79,9 +79,9 @@ write('system',1400,1120,'Sơ đồ khối và dây tín hiệu','Đường nét
   box(1090,710,270,95,'Ba LED',['220–330 Ω mỗi LED'])+
   box(40,805,270,115,'LiPo 3S',['Tối đa 12.6 V','Cầu chì / phân phối theo tải'],'yellow')+
   box(550,805,300,115,'Nguồn servo',['Buck/BEC đúng model','Không song song hai đầu ra'])+
-  box(550,975,300,90,'Kill độc lập',['Chưa chốt theo ignition'],'red')+
+  box(550,975,300,100,'Kill độc lập',['Relay GPIO21 (SRD-05VDC, jumper H)','+ Opto Kill GPIO26 → nguồn CDI'],'red')+
   box(1090,975,270,90,'Đánh lửa 2 kỳ',['RCEXL / loại chưa chốt'],'red')+
   text(280,746,'GND tín hiệu cần tham chiếu đúng.',18)+
   text(280,771,'Dòng tải lớn về phân phối nguồn riêng.',17)+
-  text(270,1010,'GPIO34 chưa đo pin thật.',18)+text(270,1040,'Không nối LiPo vào GPIO.',18));
+  text(270,1010,'GPIO34: cầu chia khi đo pin thật.',18)+text(270,1040,'Không nối LiPo thẳng vào GPIO.',18));
 console.log('Wrote 4 standalone SVG diagrams.');

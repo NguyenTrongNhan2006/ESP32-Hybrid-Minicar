@@ -4,7 +4,7 @@ Trạng thái xác nhận: host tests kiểm tra logic; GitHub Actions kiểm tr
 
 Chuẩn bị: dùng ba file ở `firmware/wokwi/`; Serial 115200, newline; biến trở ở mức cao, BAT khoảng 12.6 V; bật ghi Logic Analyzer. Gửi từng lệnh, khoảng cách dưới 5 giây. Sau mỗi STOP/failsafe, đợi thông báo rồi ARM/RUN mới. Nếu trước đó gửi dở dòng, gửi newline trống trước. Bản C riêng dùng 500 ms, xem HARDWARE_TESTS.md.
 
-Mẫu an toàn **S** dùng trong bảng: STOPPED; lái 90°; ga 0°; D0 khoảng 1000 µs; D1 test khoảng 1000 µs; LED đỏ sáng, xanh/vàng tắt. D0/D1 có chu kỳ khoảng 20 ms. Cho phép sai số lượng tử PWM nhỏ; đo bằng VCD/Logic Analyzer, không dựa vào góc hiển thị để suy ra xung ESC.
+Mẫu an toàn **S** dùng trong bảng: STOPPED; lái 90°; ga 0°; D0 khoảng 1500 µs (neutral ESC); D1 test khoảng 1000 µs; LED đỏ sáng, xanh/vàng tắt. D0/D1 có chu kỳ khoảng 20 ms. Cho phép sai số lượng tử PWM nhỏ; đo bằng VCD/Logic Analyzer, không dựa vào góc hiển thị để suy ra xung ESC.
 
 | # | Thao tác | Kết quả cần quan sát |
 |---:|---|---|
@@ -13,7 +13,7 @@ Mẫu an toàn **S** dùng trong bảng: STOPPED; lái 90°; ga 0°; D0 khoảng
 | 3 | ARM | ARMED, chỉ LED xanh; đầu ra giữ idle, D1 test 1000 µs |
 | 4 | GAS/ESC/STEER khi ARMED | Từ chối; ga/ESC vẫn 0; lái 90° |
 | 5 | RUN sau ARM | RUNNING, chỉ LED vàng; ga/ESC vẫn 0; D1 test 1500 µs |
-| 6 | STEER 45 rồi 135; GAS 0 rồi 100; ESC 0, 50, 100 | Lái hai giới hạn; ga 0/135°; D0 1000/1300/1600 µs |
+| 6 | STEER 45 rồi 135; GAS 0 rồi 100; ESC 0, 50, 100 | Lái hai giới hạn; ga 0/135°; D0 1500/1600/1700 µs |
 | 7 | PING mỗi 1 giây trong >10 giây | Giữ RUNNING |
 | 8 | BAT mỗi 1 giây trong >10 giây | Giữ RUNNING; BAT cũng là heartbeat hợp lệ |
 | 9 | RUN, tăng ga/ESC/lệch lái; ngừng mọi lệnh | Sau 5 giây từ lệnh hợp lệ cuối, về S; LAST_STOP=TIMEOUT |

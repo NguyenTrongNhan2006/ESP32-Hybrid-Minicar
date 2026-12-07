@@ -9,7 +9,7 @@ Project chính ở `firmware/esp-idf/`; điểm vào là `main/src/main.c:app_ma
 3. Trong extension Espressif IDF, chọn môi trường **6.0.2** đã cài. Mở **ESP-IDF Terminal** để dùng đúng Python, CMake, Ninja và compiler.
 4. Chạy `idf.py set-target esp32` một lần khi mới tạo cấu hình, rồi `idf.py build`. File app là `build/esp32_hybrid_minicar.bin`.
 5. Ngắt tải truyền động/đánh lửa, cấp riêng DevKit qua USB. Chọn cổng COM thật của board, chạy `idf.py -p COMx flash monitor` trong `firmware/esp-idf`.
-6. Monitor 115200; Ctrl+] để thoát. Đọc dòng `PHONE: WiFi ESP32-Hybrid | password ...`. Mật khẩu đổi sau reset.
+6. Monitor 115200; Ctrl+] để thoát. Đọc dòng `PHONE: WiFi ESP32-Hybrid-XXXX | password ... | channel N` (XXXX = 4 ký tự cuối MAC, khác nhau mỗi board). Mật khẩu đổi sau reset.
 
 Ví dụ từ ESP-IDF Terminal, khi đang ở root repo:
 
@@ -28,6 +28,10 @@ COMx là placeholder, phải thay bằng cổng thật. Terminal PowerShell chư
 - ARM → RUN. Bản C timeout 500 ms nên gõ tay thường sẽ timeout: dùng phone UI hoặc bộ gửi PING mỗi 100 ms.
 - Đo xung từ lúc boot/reset; trạng thái chân trước board_init và hành vi ESC khi mất PWM chưa được app bảo đảm.
 - Chỉ ghép servo sau khi đo nguồn ngoài, kiểm tra connector, tháo linkage để hiệu chuẩn ga đóng.
+
+## Log khi chạy và gõ lệnh serial
+
+Monitor in lúc boot: `RESET_REASON=...`, `RESET_LOG ...` (bộ đếm reset bất thường, xóa khi rút nguồn), dòng `PHONE: WiFi ...`, rồi mỗi 10 giây `STACK control_free_bytes=N` (số byte còn trống của `control_task`). Lệnh lỗi in `REJECT: bad line why=... hex=...`: `hex` là các byte board nhận được. Gõ lệnh bằng **bộ gõ tiếng Anh**; Unikey/Telex biến `AR` thành `Ả` và gửi thêm mã Backspace nên dòng bị từ chối. Monitor ESP-IDF không hiện chữ bạn gõ; nếu cần, dùng `python -m serial.tools.miniterm COM12 115200 --eol LF --echo` (đóng monitor trước vì cổng chỉ một chương trình dùng).
 
 Cấu trúc `firmware/esp-idf/main/`: `src/` chứa `.c`, `include/` chứa `.h`, `web/` chứa trang điện thoại.
 
