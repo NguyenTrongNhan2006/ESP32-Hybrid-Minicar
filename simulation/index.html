@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8">
+<title>Xe hybrid mini ESP32 3D</title>
+<meta name="description" content="Interactive 3D simulation of a 1:5 scale hybrid RC car with a 26 cc two-stroke petrol engine and a BLDC motor, controlled by an ESP32 over Wi-Fi. It drives one 50 m lap on petrol and one on electric, with a safe changeover, Wi-Fi jamming, E-Stop and low-battery failsafe tests running the project's real C controller. Includes an exploded car, a cutaway engine and live pins. In Vietnamese.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/addons/"}}</script>
+</head><body>
+<main id="stage"><canvas id="cv" aria-label="Khung 3D: xe hybrid trên vòng chạy 50 m"></canvas><div id="warn"></div><div id="labels"></div>
+ <div id="top"><div class="seg dk" id="views" role="group" aria-label="Góc nhìn"></div><button class="dk" id="sideT">Ẩn bảng</button></div>
+ <div id="ban" hidden></div><div id="tip" class="dk" hidden></div>
+ <div id="bar" class="dk"><div id="ctl"><button id="run">Chạy</button><button id="reset">Đặt lại</button><button id="fast" aria-pressed="false">×3</button></div><span id="mode">Chưa chạy</span><div class="meter" id="sp"><b id="spd">0,0</b> km/h</div><div class="meter" id="rp"><b id="rpm">0</b> vòng/phút</div><div id="st"></div></div>
+ <div id="load">Đang dựng xe…</div>
+</main>
+<aside id="side">
+ <div id="hd"><h1>Xe hybrid mini ESP32</h1><p class="m" id="sub">Máy xăng 2 kỳ 26 cc và motor điện C3542</p></div>
+ <div id="tabs" role="tablist"><button role="tab" data-t="run" aria-selected="true">Chạy</button><button role="tab" data-t="car" aria-selected="false">Xe</button><button role="tab" data-t="eng" aria-selected="false">Máy xăng</button><button role="tab" data-t="ele" aria-selected="false">Điện</button></div>
+ <div class="tab" id="t-run">
+  <section><div class="seg" id="auto"></div>
+   <div id="legs"><div class="leg" id="l-gas" style="--c:#ff6a1a"><div class="sp"><b>Vòng 1: máy xăng, 50 m</b><span></span></div><div class="trk"><i></i></div></div>
+    <div class="leg" id="l-swap"><div class="sp"><b>Chuyển an toàn sang điện</b><span></span></div><ul id="chk"></ul></div>
+    <div class="leg" id="l-ele" style="--c:#1f8fff"><div class="sp"><b>Vòng 2: motor điện, 50 m</b><span></span></div><div class="trk"><i></i></div></div></div></section>
+  <section id="phoneS"><h2>Điện thoại</h2><div id="phone"><div class="sp"><span id="pst">CHƯA KẾT NỐI</span><b class="num" id="pbat"></b></div><p class="s" id="plink"></p>
+    <div id="man" hidden><div class="seg" id="pm"></div></div>
+    <div class="row"><button id="arm">ARM</button><button id="hold">GIỮ ĐỂ RUN</button></div><button id="pull">Kéo dây nổ máy</button><button id="stop">STOP</button>
+    <label class="sl">Lái<output id="oS"></output><input type="range" id="iS" min="45" max="135" value="90"></label><label class="sl g">Ga xăng<output id="oG"></output><input type="range" id="iG" min="0" max="100" value="0"></label><label class="sl e">ESC điện<output id="oE"></output><input type="range" id="iE" min="0" max="100" value="0"></label></div>
+   <p class="s" id="manH" hidden>Mũi tên lên, xuống để ga và phanh; trái, phải để lái. Bấm GIỮ ĐỂ RUN một lần là giữ, bấm lại là nhả. Trên điện thoại thật phải giữ ngón tay.</p></section>
+  <section><h2>Thử fail-safe</h2><div class="chips"><button class="b fa" id="f-jam">Phá Wi-Fi</button><button class="b fa" id="f-es">Nhấn E-Stop</button><button class="b fa" id="f-low">Pin yếu</button><button class="b fa" id="f-rel">Relay dính</button><button class="b fa" id="f-hang">Treo ESP32</button></div>
+   <label class="sl">Mức nhiễu Wi-Fi<output id="oJ"></output><input type="range" id="iJ" min="0" max="100" step="5" value="0"></label>
+   <button class="sw" id="f-brk" aria-pressed="true"><span>Phanh đĩa ghép servo ga (đề xuất)</span></button>
+   <div class="card" id="haltC" hidden></div></section>
+  <section><h2>Nhật ký</h2><ul id="log"></ul></section>
+  <p class="s">Phần điều khiển chạy đúng file controller.c trong repo, biên dịch sang JavaScript. Chuỗi chuyển xăng sang điện và phanh là PROPOSED. Động lực học, nhiễu Wi-Fi và thời gian trên đường là mô phỏng, không phải số đo.</p>
+ </div>
+ <div class="tab" id="t-car" hidden>
+  <section><div class="seg" id="modes"></div><div class="seg" id="angs"></div><div><button class="sw" id="wiresT" aria-pressed="true"><span>Dây</span></button><button class="sw" id="labT" aria-pressed="true"><span>Tên linh kiện</span></button><button class="sw" id="swT" aria-pressed="false"><span>Đánh lái qua lại</span></button></div><button class="b" id="bump">Nhún thử lò xo</button></section>
+  <section><h2>Kích thước</h2><dl id="dim"></dl><p class="s">Đo từ mô hình 3D. Repo chưa chốt kích thước khung nên đây là đề xuất.</p></section>
+  <section><h2>Linh kiện</h2><div class="card" id="info"></div><div id="pl"></div></section>
+  <section><h2>Khối lượng ước tính</h2><div class="kv" id="wt"></div></section>
+ </div>
+ <div class="tab" id="t-eng" hidden>
+  <section><h2>Một vòng quay, hai kỳ</h2><ul id="ph5"></ul><label class="sl">Góc trục khuỷu<output id="oA"></output><input type="range" id="iA" min="0" max="359" value="0"></label><div class="chips"><button class="b" id="ePlay">Tạm dừng</button><button class="b" id="eSlow">Chậm hơn</button><button class="b" id="eFast">Nhanh hơn</button></div><button class="sw" id="eFire" aria-pressed="true"><span>CDI có điện, bugi đánh lửa</span></button><p class="s" id="eNote"></p></section>
+  <section><h2>Thông số</h2><div class="kv" id="es"></div><p class="s">Số tham khảo lấy từ tài liệu máy Zenoah G260RC, cùng đường kính và hành trình. Máy tự gia công phải đo lại.</p></section>
+  <section><h2>Gia công CNC</h2><div class="kv wide" id="ec"></div></section>
+ </div>
+ <div class="tab" id="t-ele" hidden>
+  <section><h2>Một pin 3S, ba đường nguồn</h2><svg id="rail" viewBox="0 0 348 336" role="img" aria-label="Sơ đồ nguồn: pin 3S cấp ESC, Buck 2 và Buck 1; pin đánh lửa tách riêng"></svg></section>
+  <section><h2>Tín hiệu trên chân ESP32</h2><table id="io"></table></section>
+  <section><h2>Cài đặt sân</h2><div id="cfg" class="card"><label class="sl">ESC tối đa<output id="oX"></output><input type="range" id="iX" min="1550" max="2000" step="10" value="1700"></label><p class="s">Gửi lệnh SET ESCMAX, chỉ nhận khi STOPPED. Reset ESP32 là về 1700 µs.</p></div></section>
+  <section><h2>Nguồn ảnh</h2><p class="s">Ảnh linh kiện lấy từ sơ đồ đấu dây trong repo ESP32-Hybrid-Minicar.</p></section>
+ </div>
+</aside>
+<script>if(location.protocol==='file:')document.getElementById('load').textContent='Trang này cần chạy qua web server. Mở terminal trong thư mục simulation rồi chạy: python serve.py'</script>
+<script type="module" src="src/main.js"></script>
+</body></html>
